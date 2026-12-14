@@ -90,7 +90,7 @@ function copyField(value, label) {
   </div>`
 }
 
-function renderPage({ req, config, user, keys, newKey, message, error, nonce }) {
+function renderPage({ req, config, user, keys, serverToken, newKey, message, error, nonce }) {
   const base = baseUrl(req, config)
   const token = formToken(config, user._id)
   const keyOrPlaceholder = newKey || 'DEIN-SCHLÜSSEL'
@@ -133,7 +133,19 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
       erlaubt dein ChatGPT-Tarif oder dein Arbeitsbereich das nicht.</p>`
     : notEnabled('ChatGPT')
 
-  const keyRows = keys.length
+  // The server token from config/overleaf-mcp.env, shown only to the account
+  // it acts as. It is managed in the configuration, not here.
+  const serverTokenRow = serverToken
+    ? `<tr class="server-token">
+          <td>Server-Token</td>
+          <td><code>${escapeHtml(serverToken.hint)}…</code></td>
+          <td>bei der Installation</td>
+          <td>${serverToken.lastUsedAt ? escapeHtml(formatDate(serverToken.lastUsedAt, config)) : 'unbekannt'}</td>
+          <td class="muted">auf dem Server</td>
+        </tr>`
+    : ''
+
+  const keyRows = serverTokenRow + (keys.length
     ? keys
         .map(
           k => `<tr>
@@ -151,7 +163,7 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
         </tr>`
         )
         .join('')
-    : '<tr><td colspan="5" class="muted">Noch keine Schlüssel.</td></tr>'
+    : serverToken ? '' : '<tr><td colspan="5" class="muted">Noch keine Schlüssel.</td></tr>')
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -263,6 +275,11 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
       <tbody>${keyRows}</tbody>
     </table>
     <p class="muted">Höchstens ${MAX_KEYS_PER_USER} Schlüssel. Ein widerrufener Schlüssel funktioniert sofort nicht mehr.</p>
+    ${serverToken ? `<p class="muted">Der <strong>Server-Token</strong> gehört zur Installation und arbeitet mit deinem Konto.
+    Er steht in <code>config/overleaf-mcp.env</code> (<code>MCP_TOKEN</code>) und lässt sich nur dort ändern; danach
+    <code>bin/docker-compose up -d --force-recreate overleaf-mcp</code> im Toolkit-Ordner. Für den Alltag sind
+    persönliche Schlüssel besser, weil du sie hier einzeln widerrufen kannst.
+    „Zuletzt benutzt“ zählt erst seit dem letzten Neustart des Servers.</p>` : ''}
   </section>
 
   <section>
@@ -312,7 +329,7 @@ function sendPage(res, html, nonce, status = 200) {
     .send(html)
 }
 
-export function keysRouter({ config, overleaf, keyStore }) {
+export function keysRouter({ config, overleaf, keyStore, serverTokenInfo }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
@@ -334,7 +351,8 @@ export function keysRouter({ config, overleaf, keyStore }) {
   async function show(req, res, extra = {}) {
     const nonce = randomBytes(16).toString('base64')
     const keys = await keyStore.list(req.overleafUser._id)
-    sendPage(res, renderPage({ req, config, user: req.overleafUser, keys, nonce, ...extra }), nonce, extra.status)
+    const serverToken = serverTokenInfo?.(req.overleafUser._id) || null
+    sendPage(res, renderPage({ req, config, user: req.overleafUser, keys, serverToken, nonce, ...extra }), nonce, extra.status)
   }
 
   function checkForm(req, res) {

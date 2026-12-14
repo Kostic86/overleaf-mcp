@@ -46,10 +46,22 @@ function tokenMatches(given) {
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
+// When MCP_TOKEN was last used, since this process started
+let tokenLastUsedAt = null
+
+/** What /mcp/keys shows about MCP_TOKEN, only for the account it acts as. */
+function serverTokenInfo(userId) {
+  if (!tokenUserId.equals(userId)) return null
+  return { hint: config.token.slice(0, 6), lastUsedAt: tokenLastUsedAt }
+}
+
 /** The Overleaf user a token or personal key acts as, or null. */
 async function userForCredential(credential) {
   if (!credential) return null
-  if (tokenMatches(credential)) return tokenUserId
+  if (tokenMatches(credential)) {
+    tokenLastUsedAt = new Date()
+    return tokenUserId
+  }
   if (config.userKeys) return keyStore.verify(credential)
   return null
 }
@@ -152,7 +164,7 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
 
 // Before /mcp/:token, which would otherwise catch /mcp/keys
 if (config.userKeys) {
-  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore }))
+  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, serverTokenInfo }))
 }
 
 app.post('/mcp', requireToken, handleMcp)
