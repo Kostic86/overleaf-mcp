@@ -2,8 +2,10 @@
 
 Ein MCP-Server für **Overleaf Community Edition**, der als Zusatzcontainer
 neben einer Installation mit dem [Overleaf Toolkit](https://github.com/overleaf/toolkit)
-läuft. Damit können Claude und andere MCP-Clients die Projekte eines
-Overleaf-Kontos lesen, bearbeiten und kompilieren.
+läuft. Damit können Claude und andere MCP-Clients Overleaf-Projekte lesen,
+bearbeiten und kompilieren. Jede Person mit einem Overleaf-Konto erstellt
+sich dafür unter `/mcp/keys` einen eigenen Schlüssel, der mit ihren Rechten
+arbeitet.
 
 Änderungen an Dokumenten laufen über denselben Weg wie die Eingaben im
 Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
@@ -169,9 +171,35 @@ als `config/overleaf-mcp.env` und
 `config/`, mit dem Pfad zu diesem Repository unter `build:`. Danach
 `bin/up -d` im Toolkit.
 
+## Persönliche Schlüssel für alle Nutzer
+
+Unter `https://tex.example.org/mcp/keys` kann jede Person, die in Overleaf
+angemeldet ist, eigene Schlüssel erstellen und widerrufen. Die Seite zeigt
+den neuen Schlüssel einmal an und setzt ihn gleich in die Anleitungen für
+claude.ai und Claude Code ein. Das Installationsskript fügt in Overleaf
+den Menüpunkt „Claude verbinden“ ein, der dorthin führt
+(`OVERLEAF_HEADER_EXTRAS` in `config/variables.env`).
+
+- Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
+  eigene Projekte und mit ihr geteilte, schreibgeschützte bleiben
+  schreibgeschützt.
+- Gespeichert wird nur ein SHA-256-Hash, in der MongoDB-Sammlung
+  `mcpAccessKeys`. Widerrufene Schlüssel gelten sofort nicht mehr.
+- Die Anmeldung prüft die Seite, indem sie Overleaf mit dem Sitzungs-Cookie
+  des Browsers fragt, wer angemeldet ist. Der Server kennt keine
+  Overleaf-Passwörter oder Sitzungsgeheimnisse.
+- Formulare von fremden Seiten werden abgelehnt (Origin-Prüfung und
+  Formular-Token).
+- Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
+
 ## Verbinden
 
-Der Token steht in `config/overleaf-mcp.env` (`MCP_TOKEN`).
+Am einfachsten über einen persönlichen Schlüssel von `/mcp/keys`; die Seite
+zeigt die fertigen Befehle. Daneben gibt es den Server-Token aus
+`config/overleaf-mcp.env` (`MCP_TOKEN`). Er arbeitet als das Konto aus
+`OVERLEAF_USER_EMAIL` und signiert außerdem Download-Links und die
+Formulare auf `/mcp/keys`. Wird er geändert, verlieren offene Formulare
+und Download-Links ihre Gültigkeit, persönliche Schlüssel nicht.
 
 ### Claude Code
 
@@ -189,8 +217,8 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
 
 ## Wichtig zu wissen
 
-- **Der Token ist ein Generalschlüssel** für alle Projekte des eingestellten
-  Kontos. Wer ihn hat, kann lesen, ändern und löschen.
+- **Schlüssel und Token sind so viel wert wie ein Passwort** für das
+  jeweilige Konto. Wer sie hat, kann lesen, ändern und löschen.
 - **Verlauf:** Änderungen an bestehenden Dokumenten erscheinen im
   Versionsverlauf als „You (via Git)“, neue und gelöschte Dateien als
   Änderung des Kontos. Grund: Overleaf zeigt bei Änderungen über die interne

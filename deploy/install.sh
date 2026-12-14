@@ -14,7 +14,8 @@
 #   1. Checks the toolkit and that the Overleaf account exists
 #   2. Saves TeX Live packages installed into the running container as an image
 #   3. Backs up <toolkit>/config
-#   4. Fixes the five Overleaf secrets in config/variables.env
+#   4. Fixes the five Overleaf secrets in config/variables.env and adds a
+#      menu entry "Claude verbinden" that leads to /mcp/keys
 #   5. Writes config/overleaf-mcp.env and config/docker-compose.override.yml
 #   6. Rebuilds overleaf-mcp and recreates the containers (short downtime)
 #   7. Checks the server and prints the reverse proxy and client settings
@@ -135,7 +136,7 @@ cp -a "$CONFIG" "$BACKUP"
 echo "Backup: $BACKUP"
 
 # ---------------------------------------------------------------------------
-say "4. Fixing the Overleaf secrets in config/variables.env"
+say "4. Fixing the Overleaf secrets and adding the menu entry in config/variables.env"
 # ---------------------------------------------------------------------------
 VARS="$CONFIG/variables.env"
 touch "$VARS"
@@ -167,6 +168,18 @@ WEB_API_PASSWORD=$(get_var "$VARS" WEB_API_PASSWORD)
 WEB_API_USER=$(get_var "$VARS" WEB_API_USER)
 WEB_API_USER=${WEB_API_USER:-$(docker exec sharelatex cat /etc/container_environment/WEB_API_USER 2>/dev/null || echo overleaf)}
 
+# Menu entry in Overleaf's top bar that leads to the page for personal keys
+NAV_LINK='[{"text":"Claude verbinden","url":"/mcp/keys"}]'
+existing_extras=$(get_var "$VARS" OVERLEAF_HEADER_EXTRAS)
+if [[ -z "$existing_extras" ]]; then
+  { echo ""; echo "# Menu entry for overleaf-mcp (personal keys and how to connect Claude)"; echo "OVERLEAF_HEADER_EXTRAS=$NAV_LINK"; } >> "$VARS"
+  echo "Added the menu entry \"Claude verbinden\" (OVERLEAF_HEADER_EXTRAS)."
+elif [[ "$existing_extras" != *"/mcp/keys"* ]]; then
+  echo "OVERLEAF_HEADER_EXTRAS is already set. To get a menu entry for the key page,"
+  echo "add this item to the JSON list in $VARS:"
+  echo '    {"text":"Claude verbinden","url":"/mcp/keys"}'
+fi
+
 # ---------------------------------------------------------------------------
 say "5. Writing the overleaf-mcp configuration"
 # ---------------------------------------------------------------------------
@@ -175,6 +188,8 @@ MCP_TOKEN=$(get_var "$EXISTING_ENV" MCP_TOKEN)
 if [[ -f "$EXISTING_ENV" && "$(get_var "$EXISTING_ENV" ALLOW_TOKEN_IN_PATH)" == "true" ]]; then
   TOKEN_IN_PATH=true
 fi
+USER_KEYS=$(get_var "$EXISTING_ENV" USER_KEYS)
+USER_KEYS=${USER_KEYS:-true}
 umask 077
 cat > "$EXISTING_ENV" <<EOF
 # Written by overleaf-mcp/deploy/install.sh; see deploy/overleaf-mcp.env.example
@@ -185,6 +200,7 @@ WEB_API_PASSWORD=$WEB_API_PASSWORD
 PUBLIC_URL=$PUBLIC_URL
 ALLOW_TOKEN_IN_PATH=$TOKEN_IN_PATH
 MONGO_URL=$MONGO_URL
+USER_KEYS=$USER_KEYS
 EOF
 umask 022
 echo "Wrote $EXISTING_ENV"
@@ -249,7 +265,14 @@ b) Smoke test (creates a project "overleaf-mcp smoke test ..."):
 
        docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
 
-c) Connect Claude Code:
+c) Personal keys: everybody with an Overleaf account can create their own
+   key and find instructions at
+
+       $PUBLIC_URL/mcp/keys
+
+   (menu entry "Claude verbinden" in Overleaf). Or use the server token:
+
+   Connect Claude Code:
 
        claude mcp add --transport http overleaf $PUBLIC_URL/mcp --header "Authorization: Bearer $MCP_TOKEN"
 EOF

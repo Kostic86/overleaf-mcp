@@ -28,14 +28,23 @@ export function loadConfig() {
     // Allow the token as last path segment (/mcp/<token>) for clients that
     // cannot send an Authorization header.
     allowTokenInPath: process.env.ALLOW_TOKEN_IN_PATH === 'true',
+    // Let everybody with an Overleaf account create personal keys at
+    // /mcp/keys. Each key acts as the user who created it.
+    userKeys: process.env.USER_KEYS !== 'false',
+    // Time zone for dates on the /mcp/keys page
+    displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 
-    // The Overleaf account whose projects this server works with
+    // The Overleaf account that MCP_TOKEN acts as. MCP_TOKEN also signs
+    // download links and the forms on /mcp/keys.
     userEmail: required('OVERLEAF_USER_EMAIL').toLowerCase(),
 
     // Overleaf internals. The defaults match the Overleaf Toolkit when this
     // container shares the network namespace of the sharelatex container.
     mongoUrl: process.env.MONGO_URL || 'mongodb://mongo/sharelatex',
     webUrl: trimSlash(process.env.WEB_URL || 'http://127.0.0.1:3000'),
+    // Overleaf as browsers see it (the container's nginx), used to check
+    // who is logged in on /mcp/keys
+    webPublicUrl: trimSlash(process.env.WEB_PUBLIC_URL || 'http://127.0.0.1:80'),
     webApiUser: required('WEB_API_USER'),
     webApiPassword: required('WEB_API_PASSWORD'),
     docUpdaterUrl: trimSlash(

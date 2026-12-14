@@ -74,6 +74,10 @@ async function checkResponse(res, what) {
   return res
 }
 
+function toObjectId(id) {
+  return id instanceof ObjectId ? id : new ObjectId(String(id))
+}
+
 export class Overleaf {
   constructor(config) {
     this.config = config
@@ -86,15 +90,34 @@ export class Overleaf {
   async connect() {
     await this.mongo.connect()
     this.db = this.mongo.db()
+  }
+
+  /** Id of the Overleaf user with this (primary or secondary) email, or null. */
+  async findUserIdByEmail(email) {
     const user = await this.db
       .collection('users')
-      .findOne({ email: this.config.userEmail }, { projection: { _id: 1 } })
-    if (!user) {
-      throw new Error(
-        `No Overleaf user with email ${this.config.userEmail} was found`
+      .findOne(
+        { $or: [{ email: email.toLowerCase() }, { 'emails.email': email.toLowerCase() }] },
+        { projection: { _id: 1 } }
       )
-    }
-    this.userId = user._id
+    return user ? user._id : null
+  }
+
+  /** The user's id and primary email, or null if the user no longer exists. */
+  async getUser(userId) {
+    return this.db
+      .collection('users')
+      .findOne({ _id: toObjectId(userId) }, { projection: { _id: 1, email: 1, first_name: 1, last_name: 1 } })
+  }
+
+  /**
+   * A view of this instance that acts as the given user. It shares the
+   * database connection and caches; only the user differs.
+   */
+  forUser(userId) {
+    const scoped = Object.create(this)
+    scoped.userId = toObjectId(userId)
+    return scoped
   }
 
   async close() {

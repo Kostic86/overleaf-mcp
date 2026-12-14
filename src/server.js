@@ -8,23 +8,35 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
 import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
+import { KeyStore } from './keys.js'
+import { keysRouter } from './keysPage.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
 await overleaf.connect()
+const keyStore = new KeyStore(overleaf.db)
+await keyStore.init()
 
-const INSTRUCTIONS = `This server gives access to the Overleaf projects of ${config.userEmail}.
+// The account MCP_TOKEN acts as
+const tokenUserId = await overleaf.findUserIdByEmail(config.userEmail)
+if (!tokenUserId) {
+  throw new Error(`No Overleaf user with email ${config.userEmail} was found`)
+}
+
+function instructions(email) {
+  return `This server gives access to the Overleaf projects of ${email}.
 Find projects with list_projects and their files with list_files. Read with read_file, change text
 with edit_file (small changes) or write_file (whole files). Changes appear live for anyone who has
 the project open, like a collaborator typing, so prefer targeted edits over rewriting whole files.
 After changing a document, compile to check for errors.`
+}
 
-function createServer() {
+function createServer(user) {
   const server = new McpServer(
     { name: 'overleaf', version: '0.1.0' },
-    { instructions: INSTRUCTIONS }
+    { instructions: instructions(user.email) }
   )
-  registerTools(server, overleaf, config)
+  registerTools(server, overleaf.forUser(user._id), config)
   return server
 }
 
@@ -34,11 +46,23 @@ function tokenMatches(given) {
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
-function requireToken(req, res, next) {
+/** The Overleaf user a token or personal key acts as, or null. */
+async function userForCredential(credential) {
+  if (!credential) return null
+  if (tokenMatches(credential)) return tokenUserId
+  if (config.userKeys) return keyStore.verify(credential)
+  return null
+}
+
+async function requireToken(req, res, next) {
   const header = req.headers.authorization || ''
   const bearer = header.startsWith('Bearer ') ? header.slice(7) : null
   const fromPath = config.allowTokenInPath ? req.params.token : null
-  if (tokenMatches(bearer) || (fromPath && tokenMatches(fromPath))) {
+  const userId = (await userForCredential(bearer)) || (await userForCredential(fromPath))
+  // The user may have been deleted since the key was made
+  const user = userId && (await overleaf.getUser(userId))
+  if (user) {
+    req.overleafUser = user
     return next()
   }
   res.status(401).json({
@@ -49,7 +73,7 @@ function requireToken(req, res, next) {
 }
 
 async function handleMcp(req, res) {
-  const server = createServer()
+  const server = createServer(req.overleafUser)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless
     enableJsonResponse: true,
@@ -104,12 +128,13 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
   if (
     !kind ||
     !/^[0-9a-f]{24}$/.test(projectId) ||
-    !verifyDownloadLink(config, projectId, kind, req.query.expires, req.query.sig)
+    !verifyDownloadLink(config, projectId, kind, req.query)
   ) {
     return res.status(403).send('Link invalid or expired')
   }
   try {
-    const project = await overleaf.getProject(projectId)
+    // Runs with the access of the user the link was made for
+    const project = await overleaf.forUser(req.query.user).getProject(projectId)
     const safeName = project.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || 'project'
     if (kind === 'zip') {
       const upstream = await overleaf.fetchProjectZip(projectId)
@@ -125,6 +150,11 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
   }
 })
 
+// Before /mcp/:token, which would otherwise catch /mcp/keys
+if (config.userKeys) {
+  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore }))
+}
+
 app.post('/mcp', requireToken, handleMcp)
 app.get('/mcp', requireToken, methodNotAllowed)
 app.delete('/mcp', requireToken, methodNotAllowed)
@@ -136,7 +166,8 @@ if (config.allowTokenInPath) {
 
 const httpServer = app.listen(config.port, config.host, () => {
   console.log(
-    `overleaf-mcp listening on ${config.host}:${config.port} for ${config.userEmail}`
+    `overleaf-mcp listening on ${config.host}:${config.port} for ${config.userEmail}` +
+      (config.userKeys ? ' and personal keys from /mcp/keys' : '')
   )
 })
 

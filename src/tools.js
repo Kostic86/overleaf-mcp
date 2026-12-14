@@ -65,25 +65,28 @@ function countOccurrences(haystack, needle) {
 // Signed download links
 // -----------------------------------------------------------------------
 
-function sign(secret, projectId, kind, expires) {
+// The link names the user it was made for; the download runs with that
+// user's access, so a link never reaches more than its user could.
+function sign(secret, projectId, kind, expires, userId) {
   return createHmac('sha256', secret)
-    .update(`${projectId}:${kind}:${expires}`)
+    .update(`${projectId}:${kind}:${expires}:${userId}`)
     .digest('hex')
 }
 
-export function makeDownloadLink(config, projectId, kind) {
+export function makeDownloadLink(config, projectId, kind, userId) {
   if (!config.publicUrl) return null
   const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS
-  const sig = sign(config.token, projectId, kind, expires)
+  const sig = sign(config.token, projectId, kind, expires, userId)
   const file = kind === 'pdf' ? 'output.pdf' : 'project.zip'
-  return `${config.publicUrl}/mcp/download/${projectId}/${file}?expires=${expires}&sig=${sig}`
+  return `${config.publicUrl}/mcp/download/${projectId}/${file}?user=${userId}&expires=${expires}&sig=${sig}`
 }
 
-export function verifyDownloadLink(config, projectId, kind, expires, sig) {
+export function verifyDownloadLink(config, projectId, kind, { user, expires, sig }) {
+  if (!/^[0-9a-f]{24}$/.test(String(user))) return false
   if (!/^\d+$/.test(String(expires)) || Number(expires) < Date.now() / 1000) {
     return false
   }
-  const expected = Buffer.from(sign(config.token, projectId, kind, expires))
+  const expected = Buffer.from(sign(config.token, projectId, kind, expires, user))
   const given = Buffer.from(String(sig || ''))
   return expected.length === given.length && timingSafeEqual(expected, given)
 }
@@ -109,7 +112,7 @@ export function registerTools(server, overleaf, config) {
     {
       title: 'List projects',
       description:
-        'List the Overleaf projects the configured user can access, most recently changed first.',
+        'List the Overleaf projects you can access, most recently changed first.',
       inputSchema: {
         query: z.string().optional().describe('Only projects whose name contains this text'),
         include_archived: z
@@ -432,7 +435,7 @@ export function registerTools(server, overleaf, config) {
         error: result.error || undefined,
         compiler: result.compiler,
         mainFile: result.rootResourcePath,
-        pdf: pdf ? makeDownloadLink(config, projectId, 'pdf') || 'available (set PUBLIC_URL for links)' : null,
+        pdf: pdf ? makeDownloadLink(config, projectId, 'pdf', overleaf.userId) || 'available (set PUBLIC_URL for links)' : null,
         ...summary,
         logTail:
           result.status !== 'success' && summary.counts.errors === 0
@@ -483,7 +486,7 @@ export function registerTools(server, overleaf, config) {
       if (kind === 'pdf' && !getLastCompile(projectId)?.pdfUrlPath) {
         throw new OverleafError('No PDF yet; call compile first')
       }
-      const link = makeDownloadLink(config, projectId, kind)
+      const link = makeDownloadLink(config, projectId, kind, overleaf.userId)
       if (!link) throw new OverleafError('Downloads need PUBLIC_URL to be configured on the server')
       return text(link)
     })
