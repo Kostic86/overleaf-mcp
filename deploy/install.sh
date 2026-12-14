@@ -61,6 +61,10 @@ say "1. Checking the toolkit"
 # ---------------------------------------------------------------------------
 [[ -n "$TOOLKIT" ]] || fail "Give the toolkit directory, e.g. deploy/install.sh /srv/overleaf-toolkit"
 TOOLKIT=$(cd "$TOOLKIT" && pwd)
+# Accept <toolkit>/lib, which docker inspect shows as the compose directory
+if [[ ! -f "$TOOLKIT/config/overleaf.rc" && "$(basename "$TOOLKIT")" == "lib" && -f "$TOOLKIT/../config/overleaf.rc" ]]; then
+  TOOLKIT=$(dirname "$TOOLKIT")
+fi
 CONFIG="$TOOLKIT/config"
 [[ -x "$TOOLKIT/bin/up" && -f "$CONFIG/overleaf.rc" ]] || fail "$TOOLKIT does not look like an initialised Overleaf Toolkit"
 command -v docker >/dev/null || fail "docker not found"
