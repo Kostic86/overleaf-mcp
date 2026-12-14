@@ -1,0 +1,28 @@
+# Overleaf Toolkit override that adds the MCP server as a sidecar.
+#
+# Copy this file to <toolkit>/config/docker-compose.override.yml (or merge it
+# into an existing one) and copy overleaf-mcp.env.example to
+# <toolkit>/config/overleaf-mcp.env. Relative paths are resolved from
+# <toolkit>/lib, so "../config" is the toolkit's config folder and
+# "../../overleaf-mcp" is a checkout of this repository next to the toolkit.
+
+services:
+  sharelatex:
+    ports:
+      # The MCP server shares the network of the sharelatex container, so its
+      # port is published here. Keep it on 127.0.0.1 and put a TLS reverse
+      # proxy in front of it.
+      - "127.0.0.1:8090:8090"
+
+  overleaf-mcp:
+    build: ../../overleaf-mcp
+    image: overleaf-mcp:local
+    container_name: overleaf-mcp
+    restart: always
+    # Overleaf's internal services listen on 127.0.0.1 inside the sharelatex
+    # container; sharing its network namespace makes them reachable.
+    network_mode: "service:sharelatex"
+    depends_on:
+      - sharelatex
+    env_file:
+      - ../config/overleaf-mcp.env

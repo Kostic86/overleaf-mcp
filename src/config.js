@@ -1,0 +1,62 @@
+// Configuration from environment variables.
+
+function required(name) {
+  const value = process.env[name]
+  if (!value) {
+    throw new Error(`Missing required environment variable ${name}`)
+  }
+  return value
+}
+
+function trimSlash(url) {
+  return url.replace(/\/+$/, '')
+}
+
+export function loadConfig() {
+  const token = required('MCP_TOKEN')
+  if (token.length < 32) {
+    throw new Error('MCP_TOKEN must be at least 32 characters long')
+  }
+  return {
+    // MCP server
+    host: process.env.HOST || '0.0.0.0',
+    port: Number(process.env.PORT || 8090),
+    token,
+    // Public base URL of this server, used for download links,
+    // e.g. https://mcp.tex.example.org
+    publicUrl: process.env.PUBLIC_URL ? trimSlash(process.env.PUBLIC_URL) : null,
+    // Allow the token as last path segment (/mcp/<token>) for clients that
+    // cannot send an Authorization header.
+    allowTokenInPath: process.env.ALLOW_TOKEN_IN_PATH === 'true',
+
+    // The Overleaf account whose projects this server works with
+    userEmail: required('OVERLEAF_USER_EMAIL').toLowerCase(),
+
+    // Overleaf internals. The defaults match the Overleaf Toolkit when this
+    // container shares the network namespace of the sharelatex container.
+    mongoUrl: process.env.MONGO_URL || 'mongodb://mongo/sharelatex',
+    webUrl: trimSlash(process.env.WEB_URL || 'http://127.0.0.1:3000'),
+    webApiUser: required('WEB_API_USER'),
+    webApiPassword: required('WEB_API_PASSWORD'),
+    docUpdaterUrl: trimSlash(
+      process.env.DOCUPDATER_URL || 'http://127.0.0.1:3003'
+    ),
+    clsiUrl: trimSlash(process.env.CLSI_URL || 'http://127.0.0.1:3013'),
+    clsiOutputUrl: trimSlash(
+      process.env.CLSI_OUTPUT_URL || 'http://127.0.0.1:8080'
+    ),
+    filestoreUrl: trimSlash(
+      process.env.FILESTORE_URL || 'http://127.0.0.1:3009'
+    ),
+
+    compileTimeoutSeconds: Number(process.env.COMPILE_TIMEOUT || 240),
+    // Name recorded as the source of new files in Overleaf
+    updateSource: process.env.UPDATE_SOURCE || 'mcp',
+    // Overleaf shows a "Document updated externally" dialog to everybody who
+    // has a document open when it is changed over the internal HTTP API. It
+    // suppresses that dialog only for updates from the git bridge, so by
+    // default edits to existing documents are sent with that source.
+    // Set to false to keep the dialog.
+    suppressExternalNotice: process.env.SUPPRESS_EXTERNAL_UPDATE_NOTICE !== 'false',
+  }
+}

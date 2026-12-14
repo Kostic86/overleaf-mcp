@@ -1,0 +1,495 @@
+// Client for the internal services of an Overleaf Community Edition instance.
+//
+// This module talks to:
+//   - MongoDB              project metadata and file trees (read only)
+//   - document-updater     live document content (read and write, the same
+//                          path the editor uses, so open editors update live)
+//   - web private API      creating, replacing and deleting files by path
+//                          (the Dropbox sync endpoints, attributed to the user),
+//                          creating projects, project ZIP export
+//   - filestore            binary file content
+//   - CLSI                 compiling
+//   - CLSI nginx           compile output (PDF, log)
+
+import { MongoClient, ObjectId } from 'mongodb'
+
+export class OverleafError extends Error {}
+
+const ACCESS_FIELDS = [
+  ['owner_ref', 'owner'],
+  ['collaberator_refs', 'readAndWrite'],
+  ['tokenAccessReadAndWrite_refs', 'readAndWrite'],
+  ['reviewer_refs', 'review'],
+  ['readOnly_refs', 'readOnly'],
+  ['tokenAccessReadOnly_refs', 'readOnly'],
+]
+
+const WRITE_LEVELS = new Set(['owner', 'readAndWrite'])
+
+const VALID_COMPILERS = ['pdflatex', 'latex', 'xelatex', 'lualatex']
+
+const PROJECT_LIST_PROJECTION = {
+  name: 1,
+  lastUpdated: 1,
+  owner_ref: 1,
+  archived: 1,
+  trashed: 1,
+  ...Object.fromEntries(ACCESS_FIELDS.map(([field]) => [field, 1])),
+}
+
+/** Normalise a project path: no leading slash, no empty or relative parts. */
+export function normalisePath(path) {
+  const parts = String(path)
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(part => part !== '' && part !== '.')
+  if (parts.length === 0) {
+    throw new OverleafError('Empty path')
+  }
+  if (parts.some(part => part === '..')) {
+    throw new OverleafError(`Invalid path: ${path}`)
+  }
+  return parts.join('/')
+}
+
+function idEquals(a, b) {
+  return a != null && b != null && a.toString() === b.toString()
+}
+
+function includesId(list, id) {
+  if (!Array.isArray(list)) return false
+  return list.some(entry => idEquals(entry, id))
+}
+
+async function checkResponse(res, what) {
+  if (!res.ok) {
+    let body = ''
+    try {
+      body = (await res.text()).slice(0, 500)
+    } catch {}
+    throw new OverleafError(
+      `${what} failed: HTTP ${res.status}${body ? ` – ${body}` : ''}`
+    )
+  }
+  return res
+}
+
+export class Overleaf {
+  constructor(config) {
+    this.config = config
+    this.mongo = new MongoClient(config.mongoUrl)
+    this.db = null
+    this.userId = null
+    this.blobUrlCache = new Map()
+  }
+
+  async connect() {
+    await this.mongo.connect()
+    this.db = this.mongo.db()
+    const user = await this.db
+      .collection('users')
+      .findOne({ email: this.config.userEmail }, { projection: { _id: 1 } })
+    if (!user) {
+      throw new Error(
+        `No Overleaf user with email ${this.config.userEmail} was found`
+      )
+    }
+    this.userId = user._id
+  }
+
+  async close() {
+    await this.mongo.close()
+  }
+
+  // ---------------------------------------------------------------------
+  // Projects and access
+  // ---------------------------------------------------------------------
+
+  accessLevel(project) {
+    for (const [field, level] of ACCESS_FIELDS) {
+      const value = project[field]
+      if (Array.isArray(value) ? includesId(value, this.userId) : idEquals(value, this.userId)) {
+        return level
+      }
+    }
+    return null
+  }
+
+  async listProjects({ query, includeArchived = false } = {}) {
+    const or = ACCESS_FIELDS.map(([field]) => ({ [field]: this.userId }))
+    const projects = await this.db
+      .collection('projects')
+      .find({ $or: or }, { projection: PROJECT_LIST_PROJECTION })
+      .sort({ lastUpdated: -1 })
+      .toArray()
+    const needle = query ? query.toLowerCase() : null
+    return projects
+      .filter(p => includeArchived || !includesId(p.trashed, this.userId))
+      .filter(p => includeArchived || !this._isArchived(p))
+      .filter(p => !needle || p.name.toLowerCase().includes(needle))
+      .map(p => ({
+        id: p._id.toString(),
+        name: p.name,
+        access: this.accessLevel(p),
+        lastUpdated: p.lastUpdated?.toISOString?.() ?? null,
+        archived: this._isArchived(p),
+        trashed: includesId(p.trashed, this.userId),
+      }))
+  }
+
+  _isArchived(project) {
+    if (Array.isArray(project.archived)) {
+      return includesId(project.archived, this.userId)
+    }
+    return project.archived === true
+  }
+
+  /**
+   * Find a project by id or exact name and check that the user can access it.
+   * Returns the full project document.
+   */
+  async getProject(ref, { write = false } = {}) {
+    if (!ref) throw new OverleafError('No project given')
+    const projects = this.db.collection('projects')
+    let project = null
+    if (/^[0-9a-f]{24}$/i.test(ref)) {
+      project = await projects.findOne({ _id: new ObjectId(ref) })
+    }
+    if (!project) {
+      const or = ACCESS_FIELDS.map(([field]) => ({ [field]: this.userId }))
+      const matches = await projects
+        .find({ name: ref, $or: or })
+        .limit(2)
+        .toArray()
+      if (matches.length > 1) {
+        throw new OverleafError(
+          `Several projects are called "${ref}". Use the project id instead.`
+        )
+      }
+      project = matches[0] || null
+    }
+    if (!project) {
+      throw new OverleafError(`Project not found: ${ref}`)
+    }
+    const access = this.accessLevel(project)
+    if (!access) {
+      throw new OverleafError(`Project not found: ${ref}`)
+    }
+    if (write && !WRITE_LEVELS.has(access)) {
+      throw new OverleafError(
+        `You have ${access} access to "${project.name}" and cannot change it`
+      )
+    }
+    project._access = access
+    return project
+  }
+
+  /** Flatten the project's folder tree into a list of entries with paths. */
+  tree(project) {
+    const entries = []
+    const walk = (folder, prefix) => {
+      for (const doc of folder.docs || []) {
+        entries.push({
+          type: 'doc',
+          path: prefix + doc.name,
+          id: doc._id.toString(),
+        })
+      }
+      for (const file of folder.fileRefs || []) {
+        entries.push({
+          type: 'file',
+          path: prefix + file.name,
+          id: file._id.toString(),
+          hash: file.hash,
+          created: file.created,
+        })
+      }
+      for (const sub of folder.folders || []) {
+        entries.push({
+          type: 'folder',
+          path: prefix + sub.name,
+          id: sub._id.toString(),
+        })
+        walk(sub, prefix + sub.name + '/')
+      }
+    }
+    if (project.rootFolder?.[0]) walk(project.rootFolder[0], '')
+    return entries
+  }
+
+  findEntry(project, path) {
+    const normalised = normalisePath(path)
+    return this.tree(project).find(entry => entry.path === normalised) || null
+  }
+
+  rootDocPath(project) {
+    const entries = this.tree(project)
+    if (project.rootDoc_id) {
+      const root = entries.find(e => e.type === 'doc' && e.id === project.rootDoc_id.toString())
+      if (root) return root.path
+    }
+    const docs = entries.filter(e => e.type === 'doc')
+    if (docs.some(e => e.path === 'main.tex')) return 'main.tex'
+    if (docs.length === 1) return docs[0].path
+    return null
+  }
+
+  /**
+   * Set the project's main document. Overleaf does the same: a single Mongo
+   * update after checking the extension. Open editors pick it up on reload.
+   */
+  async setMainDocument(project, path) {
+    const entry = this.findEntry(project, path)
+    if (!entry || entry.type !== 'doc') {
+      throw new OverleafError(`Document not found: ${path}`)
+    }
+    if (!/\.(tex|ltx|rtex|rnw)$/i.test(entry.path)) {
+      throw new OverleafError('The main document must be a .tex file')
+    }
+    await this.db
+      .collection('projects')
+      .updateOne({ _id: project._id }, { $set: { rootDoc_id: new ObjectId(entry.id) } })
+    return entry.path
+  }
+
+  // ---------------------------------------------------------------------
+  // Documents (document-updater)
+  // ---------------------------------------------------------------------
+
+  async getDoc(projectId, docId) {
+    const res = await fetch(
+      `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}`
+    )
+    await checkResponse(res, 'Reading document')
+    return await res.json()
+  }
+
+  async getDocText(projectId, docId) {
+    const doc = await this.getDoc(projectId, docId)
+    return doc.lines.join('\n')
+  }
+
+  async setDocText(projectId, docId, text) {
+    const res = await fetch(
+      `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lines: text.split('\n'),
+          source: this.config.suppressExternalNotice
+            ? 'git-bridge'
+            : this.config.updateSource,
+          user_id: this.userId.toString(),
+          undoing: false,
+        }),
+      }
+    )
+    if (res.status === 406) {
+      throw new OverleafError('Document is too large')
+    }
+    await checkResponse(res, 'Writing document')
+  }
+
+  // ---------------------------------------------------------------------
+  // Web private API
+  // ---------------------------------------------------------------------
+
+  _webAuth() {
+    const { webApiUser, webApiPassword } = this.config
+    return (
+      'Basic ' + Buffer.from(`${webApiUser}:${webApiPassword}`).toString('base64')
+    )
+  }
+
+  _updateUrl(projectId, path) {
+    const encoded = normalisePath(path)
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/')
+    return `${this.config.webUrl}/project/${projectId}/user/${this.userId}/update/${encoded}`
+  }
+
+  /**
+   * Create or replace a file (doc or binary) at a path, creating folders.
+   * Uses the same endpoint as Overleaf's Dropbox sync: web checks that the
+   * user has write access and records the change as theirs.
+   */
+  async putContents(projectId, path, body) {
+    const res = await fetch(this._updateUrl(projectId, path), {
+      method: 'POST',
+      headers: {
+        Authorization: this._webAuth(),
+        'Content-Type': 'application/octet-stream',
+        'X-Update-Source': this.config.updateSource,
+      },
+      body,
+    })
+    await checkResponse(res, `Writing ${path}`)
+    const result = await res.json()
+    if (result.status === 'rejected') {
+      throw new OverleafError(
+        `Overleaf rejected ${path}: the file name may be one Overleaf ignores ` +
+          '(e.g. .aux, .log, .bbl, hidden files), or the project is archived or trashed'
+      )
+    }
+    return result
+  }
+
+  async deleteContents(projectId, path) {
+    const res = await fetch(this._updateUrl(projectId, path), {
+      method: 'DELETE',
+      headers: {
+        Authorization: this._webAuth(),
+        'X-Update-Source': this.config.updateSource,
+      },
+    })
+    await checkResponse(res, `Deleting ${path}`)
+  }
+
+  async createProject(name) {
+    const res = await fetch(
+      `${this.config.webUrl}/user/${this.userId}/project/new`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: this._webAuth(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ projectName: name }),
+      }
+    )
+    await checkResponse(res, 'Creating project')
+    const { projectId } = await res.json()
+    return projectId
+  }
+
+  /** Returns a fetch Response with the project as ZIP. */
+  async fetchProjectZip(projectId) {
+    const res = await fetch(
+      `${this.config.webUrl}/internal/project/${projectId}/zip`,
+      { headers: { Authorization: this._webAuth() } }
+    )
+    return await checkResponse(res, 'Downloading project')
+  }
+
+  // ---------------------------------------------------------------------
+  // Binary files (filestore)
+  // ---------------------------------------------------------------------
+
+  async blobUrl(project, hash) {
+    const historyId = project.overleaf?.history?.id
+    const key = `${historyId}:${hash}`
+    if (this.blobUrlCache.has(key)) return this.blobUrlCache.get(key)
+    const base = this.config.filestoreUrl
+    const candidates = [
+      `${base}/history/project/${historyId}/hash/${hash}`,
+      `${base}/history/global/hash/${hash}`,
+    ]
+    for (const url of candidates) {
+      const res = await fetch(url, { method: 'HEAD' })
+      if (res.ok) {
+        this.blobUrlCache.set(key, url)
+        return url
+      }
+    }
+    throw new OverleafError(`File content not found (hash ${hash})`)
+  }
+
+  async getFileBuffer(project, entry) {
+    const url = await this.blobUrl(project, entry.hash)
+    const res = await fetch(url)
+    await checkResponse(res, `Reading ${entry.path}`)
+    return Buffer.from(await res.arrayBuffer())
+  }
+
+  // ---------------------------------------------------------------------
+  // Compiling (CLSI)
+  // ---------------------------------------------------------------------
+
+  async compile(project, { rootPath, compiler, draft = false } = {}) {
+    const projectId = project._id.toString()
+    const entries = this.tree(project)
+    const resources = []
+
+    for (const entry of entries) {
+      if (entry.type === 'doc') {
+        resources.push({
+          path: entry.path,
+          content: await this.getDocText(projectId, entry.id),
+        })
+      } else if (entry.type === 'file') {
+        resources.push({
+          path: entry.path,
+          url: await this.blobUrl(project, entry.hash),
+          modified: entry.created ? new Date(entry.created).getTime() : undefined,
+        })
+      }
+    }
+
+    const rootResourcePath = rootPath ? normalisePath(rootPath) : this.rootDocPath(project)
+    if (!rootResourcePath) {
+      throw new OverleafError(
+        'No main file: set the main document in Overleaf or pass root_file'
+      )
+    }
+    if (!entries.some(e => e.type === 'doc' && e.path === rootResourcePath)) {
+      throw new OverleafError(`Main file not found: ${rootResourcePath}`)
+    }
+
+    const usedCompiler = compiler || project.compiler || 'pdflatex'
+    if (!VALID_COMPILERS.includes(usedCompiler)) {
+      throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
+    }
+
+    const request = {
+      compile: {
+        options: {
+          compiler: usedCompiler,
+          timeout: this.config.compileTimeoutSeconds,
+          imageName: project.imageName || undefined,
+          draft: Boolean(draft),
+          syncType: 'full',
+          flags: ['-file-line-error'],
+        },
+        rootResourcePath,
+        resources,
+      },
+    }
+
+    const res = await fetch(`${this.config.clsiUrl}/project/${projectId}/compile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout((this.config.compileTimeoutSeconds + 60) * 1000),
+    })
+    await checkResponse(res, 'Compiling')
+    const { compile } = await res.json()
+
+    const outputFiles = (compile.outputFiles || []).map(file => ({
+      path: file.path,
+      type: file.type,
+      build: file.build,
+      // Path on the CLSI output server (the URL's host is not reachable)
+      urlPath: new URL(file.url, 'http://clsi').pathname,
+    }))
+    const log = outputFiles.find(f => f.path === 'output.log')
+    const logText = log ? await this.fetchOutput(log.urlPath, 'text') : ''
+
+    return {
+      status: compile.status,
+      error: compile.error || null,
+      compiler: usedCompiler,
+      rootResourcePath,
+      outputFiles,
+      logText,
+    }
+  }
+
+  async fetchOutput(urlPath, as = 'response') {
+    const res = await fetch(`${this.config.clsiOutputUrl}${urlPath}`)
+    await checkResponse(res, `Fetching ${urlPath}`)
+    if (as === 'text') return await res.text()
+    return res
+  }
+}

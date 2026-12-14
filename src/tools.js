@@ -1,0 +1,490 @@
+// MCP tool definitions.
+
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { z } from 'zod'
+import { OverleafError, normalisePath } from './overleaf.js'
+import { summariseLog } from './latexlog.js'
+
+const IMAGE_TYPES = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+const MAX_INLINE_IMAGE_BYTES = 1024 * 1024
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+const LINK_LIFETIME_SECONDS = 60 * 60
+
+// Last compile per project, kept in memory for get_compile_log and links
+const lastCompiles = new Map()
+
+function text(value) {
+  return {
+    content: [
+      {
+        type: 'text',
+        text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+      },
+    ],
+  }
+}
+
+function errorResult(err) {
+  const message =
+    err instanceof OverleafError || err instanceof z.ZodError
+      ? err.message
+      : `Internal error: ${err.message}`
+  return { content: [{ type: 'text', text: message }], isError: true }
+}
+
+/** Wrap a handler so errors become MCP error results. */
+function handle(fn) {
+  return async args => {
+    try {
+      return await fn(args)
+    } catch (err) {
+      if (!(err instanceof OverleafError)) console.error(err)
+      return errorResult(err)
+    }
+  }
+}
+
+function countOccurrences(haystack, needle) {
+  if (!needle) return 0
+  let count = 0
+  let index = haystack.indexOf(needle)
+  while (index !== -1) {
+    count++
+    index = haystack.indexOf(needle, index + needle.length)
+  }
+  return count
+}
+
+// -----------------------------------------------------------------------
+// Signed download links
+// -----------------------------------------------------------------------
+
+function sign(secret, projectId, kind, expires) {
+  return createHmac('sha256', secret)
+    .update(`${projectId}:${kind}:${expires}`)
+    .digest('hex')
+}
+
+export function makeDownloadLink(config, projectId, kind) {
+  if (!config.publicUrl) return null
+  const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS
+  const sig = sign(config.token, projectId, kind, expires)
+  const file = kind === 'pdf' ? 'output.pdf' : 'project.zip'
+  return `${config.publicUrl}/download/${projectId}/${file}?expires=${expires}&sig=${sig}`
+}
+
+export function verifyDownloadLink(config, projectId, kind, expires, sig) {
+  if (!/^\d+$/.test(String(expires)) || Number(expires) < Date.now() / 1000) {
+    return false
+  }
+  const expected = Buffer.from(sign(config.token, projectId, kind, expires))
+  const given = Buffer.from(String(sig || ''))
+  return expected.length === given.length && timingSafeEqual(expected, given)
+}
+
+export function getLastCompile(projectId) {
+  return lastCompiles.get(projectId) || null
+}
+
+// -----------------------------------------------------------------------
+// Tools
+// -----------------------------------------------------------------------
+
+const projectArg = z
+  .string()
+  .describe('Project id (24 hex characters) or exact project name')
+const pathArg = z
+  .string()
+  .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
+
+export function registerTools(server, overleaf, config) {
+  server.registerTool(
+    'list_projects',
+    {
+      title: 'List projects',
+      description:
+        'List the Overleaf projects the configured user can access, most recently changed first.',
+      inputSchema: {
+        query: z.string().optional().describe('Only projects whose name contains this text'),
+        include_archived: z
+          .boolean()
+          .optional()
+          .describe('Also list archived and trashed projects'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ query, include_archived }) => {
+      const projects = await overleaf.listProjects({
+        query,
+        includeArchived: include_archived,
+      })
+      return text(projects)
+    })
+  )
+
+  server.registerTool(
+    'list_files',
+    {
+      title: 'List files',
+      description:
+        'List the folders, documents (editable text) and binary files of a project, and its main document.',
+      inputSchema: { project: projectArg },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref }) => {
+      const project = await overleaf.getProject(ref)
+      return text({
+        id: project._id.toString(),
+        name: project.name,
+        access: project._access,
+        compiler: project.compiler || 'pdflatex',
+        mainDocument: overleaf.rootDocPath(project),
+        entries: overleaf.tree(project).map(({ type, path }) => ({ type, path })),
+      })
+    })
+  )
+
+  server.registerTool(
+    'read_file',
+    {
+      title: 'Read file',
+      description:
+        'Read a document as text, including unsaved changes from people editing it right now. ' +
+        'Images up to 1 MB are returned as images; other binary files only as metadata.',
+      inputSchema: {
+        project: projectArg,
+        path: pathArg,
+        start_line: z.number().int().min(1).optional().describe('First line to return (1-based)'),
+        end_line: z.number().int().min(1).optional().describe('Last line to return'),
+        line_numbers: z.boolean().optional().describe('Prefix each line with its number'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, path, start_line, end_line, line_numbers }) => {
+      const project = await overleaf.getProject(ref)
+      const entry = overleaf.findEntry(project, path)
+      if (!entry) throw new OverleafError(`File not found: ${path}`)
+      if (entry.type === 'folder') throw new OverleafError(`${path} is a folder`)
+
+      if (entry.type === 'file') {
+        const extension = entry.path.split('.').pop().toLowerCase()
+        const buffer = await overleaf.getFileBuffer(project, entry)
+        if (IMAGE_TYPES[extension] && buffer.length <= MAX_INLINE_IMAGE_BYTES) {
+          return {
+            content: [
+              { type: 'text', text: `${entry.path} (${buffer.length} bytes)` },
+              {
+                type: 'image',
+                data: buffer.toString('base64'),
+                mimeType: IMAGE_TYPES[extension],
+              },
+            ],
+          }
+        }
+        return text({ path: entry.path, type: 'binary file', bytes: buffer.length })
+      }
+
+      const content = await overleaf.getDocText(project._id.toString(), entry.id)
+      const lines = content.split('\n')
+      const start = start_line ? start_line - 1 : 0
+      const end = end_line ? Math.min(end_line, lines.length) : lines.length
+      const selected = lines.slice(start, end)
+      const body = line_numbers
+        ? selected.map((line, i) => `${String(start + i + 1).padStart(5)}  ${line}`).join('\n')
+        : selected.join('\n')
+      const range =
+        start_line || end_line ? ` lines ${start + 1}–${end} of ${lines.length}` : ` (${lines.length} lines)`
+      return text(`${entry.path}${range}\n\n${body}`)
+    })
+  )
+
+  server.registerTool(
+    'search_project',
+    {
+      title: 'Search project',
+      description: 'Search all documents of a project for a text or regular expression.',
+      inputSchema: {
+        project: projectArg,
+        pattern: z.string().min(1),
+        regex: z.boolean().optional().describe('Treat pattern as a JavaScript regular expression'),
+        case_sensitive: z.boolean().optional(),
+        max_results: z.number().int().min(1).max(1000).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, pattern, regex, case_sensitive, max_results = 200 }) => {
+      const project = await overleaf.getProject(ref)
+      const flags = case_sensitive ? '' : 'i'
+      const matcher = regex
+        ? new RegExp(pattern, flags)
+        : new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags)
+      const results = []
+      for (const entry of overleaf.tree(project)) {
+        if (entry.type !== 'doc') continue
+        const content = await overleaf.getDocText(project._id.toString(), entry.id)
+        content.split('\n').forEach((line, i) => {
+          if (results.length < max_results && matcher.test(line)) {
+            results.push(`${entry.path}:${i + 1}: ${line}`)
+          }
+        })
+        if (results.length >= max_results) break
+      }
+      return text(results.length ? results.join('\n') : 'No matches')
+    })
+  )
+
+  server.registerTool(
+    'write_file',
+    {
+      title: 'Write file',
+      description:
+        'Create a text file or replace its whole content. Missing folders are created. ' +
+        'Changes to an existing document reach open editors live, like a collaborator typing. ' +
+        'For small changes prefer edit_file.',
+      inputSchema: {
+        project: projectArg,
+        path: pathArg,
+        content: z.string().describe('The complete new content'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path, content }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const projectId = project._id.toString()
+      const entry = overleaf.findEntry(project, path)
+      if (entry?.type === 'folder') throw new OverleafError(`${path} is a folder`)
+      if (entry?.type === 'doc') {
+        await overleaf.setDocText(projectId, entry.id, content)
+        return text(`Updated ${entry.path} (${content.split('\n').length} lines)`)
+      }
+      await overleaf.putContents(projectId, path, Buffer.from(content, 'utf8'))
+      return text(`${entry ? 'Replaced' : 'Created'} ${normalisePath(path)}`)
+    })
+  )
+
+  server.registerTool(
+    'edit_file',
+    {
+      title: 'Edit file',
+      description:
+        'Replace text in a document. Each old_text must occur exactly once at the moment it is applied; ' +
+        'include enough surrounding text to make it unique. Edits are applied in order and saved together. ' +
+        'Open editors update live.',
+      inputSchema: {
+        project: projectArg,
+        path: pathArg,
+        edits: z
+          .array(
+            z.object({
+              old_text: z.string().min(1),
+              new_text: z.string(),
+            })
+          )
+          .min(1),
+      },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path, edits }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const projectId = project._id.toString()
+      const entry = overleaf.findEntry(project, path)
+      if (!entry) throw new OverleafError(`File not found: ${path}`)
+      if (entry.type !== 'doc') throw new OverleafError(`${path} is not a text document`)
+
+      let content = await overleaf.getDocText(projectId, entry.id)
+      edits.forEach(({ old_text, new_text }, i) => {
+        const count = countOccurrences(content, old_text)
+        if (count !== 1) {
+          throw new OverleafError(
+            `Edit ${i + 1}: old_text occurs ${count} times, it must occur exactly once. Nothing was changed.`
+          )
+        }
+        content = content.replace(old_text, () => new_text)
+      })
+      await overleaf.setDocText(projectId, entry.id, content)
+      return text(`Applied ${edits.length} edit(s) to ${entry.path}`)
+    })
+  )
+
+  server.registerTool(
+    'upload_file',
+    {
+      title: 'Upload file',
+      description:
+        'Create or replace a binary file such as an image or PDF figure, given as base64. Missing folders are created.',
+      inputSchema: {
+        project: projectArg,
+        path: pathArg,
+        content_base64: z.string().min(1),
+      },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path, content_base64 }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const buffer = Buffer.from(content_base64, 'base64')
+      if (buffer.length > MAX_UPLOAD_BYTES) {
+        throw new OverleafError('File is larger than 50 MB')
+      }
+      await overleaf.putContents(project._id.toString(), path, buffer)
+      return text(`Uploaded ${normalisePath(path)} (${buffer.length} bytes)`)
+    })
+  )
+
+  server.registerTool(
+    'delete_file',
+    {
+      title: 'Delete file',
+      description: 'Delete a document, binary file or folder (with its contents) from a project.',
+      inputSchema: { project: projectArg, path: pathArg },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const entry = overleaf.findEntry(project, path)
+      if (!entry) throw new OverleafError(`File not found: ${path}`)
+      await overleaf.deleteContents(project._id.toString(), entry.path)
+      return text(`Deleted ${entry.type} ${entry.path}`)
+    })
+  )
+
+  server.registerTool(
+    'create_project',
+    {
+      title: 'Create project',
+      description:
+        'Create a new project owned by the configured user. Optionally give the content of main.tex. ' +
+        'Add further files with write_file and upload_file.',
+      inputSchema: {
+        name: z.string().min(1).max(150),
+        main_tex: z.string().optional().describe('Content of main.tex'),
+      },
+    },
+    handle(async ({ name, main_tex }) => {
+      const projectId = await overleaf.createProject(name)
+      if (main_tex != null) {
+        await overleaf.putContents(projectId, 'main.tex', Buffer.from(main_tex, 'utf8'))
+      }
+      let project = await overleaf.getProject(projectId)
+      if (!project.rootDoc_id && overleaf.findEntry(project, 'main.tex')) {
+        await overleaf.setMainDocument(project, 'main.tex')
+        project = await overleaf.getProject(projectId)
+      }
+      return text({
+        id: projectId,
+        name: project.name,
+        mainDocument: overleaf.rootDocPath(project),
+        entries: overleaf.tree(project).map(({ type, path }) => ({ type, path })),
+      })
+    })
+  )
+
+  server.registerTool(
+    'set_main_document',
+    {
+      title: 'Set main document',
+      description:
+        'Set the .tex file that Overleaf compiles and opens first. People who have the project open see the change after reloading.',
+      inputSchema: { project: projectArg, path: pathArg },
+    },
+    handle(async ({ project: ref, path }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const mainPath = await overleaf.setMainDocument(project, path)
+      return text(`Main document is now ${mainPath}`)
+    })
+  )
+
+  server.registerTool(
+    'compile',
+    {
+      title: 'Compile',
+      description:
+        'Compile the project with its current content, including unsaved changes from open editors. ' +
+        'Returns status, errors, warnings and bad boxes, and a download link for the PDF.',
+      inputSchema: {
+        project: projectArg,
+        root_file: z.string().optional().describe('Main .tex file, if not the project\'s main document'),
+        compiler: z.enum(['pdflatex', 'latex', 'xelatex', 'lualatex']).optional(),
+        draft: z.boolean().optional().describe('Draft mode: faster, images are left out'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, root_file, compiler, draft }) => {
+      const project = await overleaf.getProject(ref)
+      const projectId = project._id.toString()
+      const result = await overleaf.compile(project, { rootPath: root_file, compiler, draft })
+      const pdf = result.outputFiles.find(f => f.path === 'output.pdf')
+      lastCompiles.set(projectId, {
+        at: new Date().toISOString(),
+        status: result.status,
+        logText: result.logText,
+        pdfUrlPath: pdf?.urlPath || null,
+      })
+      const summary = summariseLog(result.logText)
+      return text({
+        status: result.status,
+        error: result.error || undefined,
+        compiler: result.compiler,
+        mainFile: result.rootResourcePath,
+        pdf: pdf ? makeDownloadLink(config, projectId, 'pdf') || 'available (set PUBLIC_URL for links)' : null,
+        ...summary,
+        logTail:
+          result.status !== 'success' && summary.counts.errors === 0
+            ? result.logText.split('\n').slice(-40).join('\n')
+            : undefined,
+      })
+    })
+  )
+
+  server.registerTool(
+    'get_compile_log',
+    {
+      title: 'Get compile log',
+      description: 'Return the raw LaTeX log of the last compile done through this server.',
+      inputSchema: {
+        project: projectArg,
+        tail_lines: z.number().int().min(1).optional().describe('Only the last N lines'),
+        filter: z.string().optional().describe('Only lines containing this text'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, tail_lines, filter }) => {
+      const project = await overleaf.getProject(ref)
+      const last = getLastCompile(project._id.toString())
+      if (!last) throw new OverleafError('No compile yet; call compile first')
+      let lines = last.logText.split('\n')
+      if (filter) lines = lines.filter(line => line.includes(filter))
+      if (tail_lines) lines = lines.slice(-tail_lines)
+      return text(`Compile of ${last.at}, status ${last.status}\n\n${lines.join('\n')}`)
+    })
+  )
+
+  server.registerTool(
+    'get_download_link',
+    {
+      title: 'Get download link',
+      description:
+        'Get a link, valid for one hour, to download the project as ZIP or the PDF of the last compile.',
+      inputSchema: {
+        project: projectArg,
+        kind: z.enum(['zip', 'pdf']),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, kind }) => {
+      const project = await overleaf.getProject(ref)
+      const projectId = project._id.toString()
+      if (kind === 'pdf' && !getLastCompile(projectId)?.pdfUrlPath) {
+        throw new OverleafError('No PDF yet; call compile first')
+      }
+      const link = makeDownloadLink(config, projectId, kind)
+      if (!link) throw new OverleafError('Downloads need PUBLIC_URL to be configured on the server')
+      return text(link)
+    })
+  )
+}
