@@ -190,14 +190,18 @@ umask 022
 echo "Wrote $EXISTING_ENV"
 
 OVERRIDE="$CONFIG/docker-compose.override.yml"
-if [[ -f "$OVERRIDE" ]] && ! grep -q "overleaf-mcp" "$OVERRIDE"; then
+OURS_MARKER="# Overleaf Toolkit override that adds the MCP server as a sidecar."
+if [[ ! -f "$OVERRIDE" ]] || [[ "$(head -n 1 "$OVERRIDE")" == "$OURS_MARKER" ]]; then
+  sed "s#\.\./\.\./overleaf-mcp#$REPO_DIR#" "$REPO_DIR/deploy/docker-compose.override.yml" > "$OVERRIDE"
+  echo "Wrote $OVERRIDE (build from $REPO_DIR)"
+elif grep -q "overleaf-mcp:" "$OVERRIDE"; then
+  echo "Keeping your own $OVERRIDE, which already has overleaf-mcp."
+else
   echo "There already is $OVERRIDE without overleaf-mcp."
   echo "Merge the services from $REPO_DIR/deploy/docker-compose.override.yml into it"
   echo "(replace the build path with $REPO_DIR) and run this script again."
   fail "Override needs a manual merge"
 fi
-sed "s#\.\./\.\./overleaf-mcp#$REPO_DIR#" "$REPO_DIR/deploy/docker-compose.override.yml" > "$OVERRIDE"
-echo "Wrote $OVERRIDE (build from $REPO_DIR)"
 
 # ---------------------------------------------------------------------------
 say "6. Building overleaf-mcp and recreating the containers"
@@ -235,6 +239,9 @@ a) Reverse proxy. In the Caddy site block for ${PUBLIC_URL#*://}, add this
        reverse_proxy /mcp* $PROXY_IP:8090
 
    then: sudo systemctl reload caddy   (or: caddy reload)
+
+   If Caddy runs in a Docker container that shares a network with
+   sharelatex, use sharelatex:8090 instead of $PROXY_IP:8090.
 
    Check from anywhere:  curl $PUBLIC_URL/mcp/health
 
