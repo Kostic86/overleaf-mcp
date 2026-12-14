@@ -15,7 +15,7 @@
 #   2. Saves TeX Live packages installed into the running container as an image
 #   3. Backs up <toolkit>/config
 #   4. Fixes the five Overleaf secrets in config/variables.env and adds a
-#      menu entry "Claude verbinden" that leads to /mcp/keys
+#      menu entry "Claude & ChatGPT" that leads to /mcp/keys
 #   5. Writes config/overleaf-mcp.env and config/docker-compose.override.yml
 #   6. Rebuilds overleaf-mcp and recreates the containers (short downtime)
 #   7. Checks the server and prints the reverse proxy and client settings
@@ -169,15 +169,21 @@ WEB_API_USER=$(get_var "$VARS" WEB_API_USER)
 WEB_API_USER=${WEB_API_USER:-$(docker exec sharelatex cat /etc/container_environment/WEB_API_USER 2>/dev/null || echo overleaf)}
 
 # Menu entry in Overleaf's top bar that leads to the page for personal keys
-NAV_LINK='[{"text":"Claude verbinden","url":"/mcp/keys"}]'
+NAV_LINK='[{"text":"Claude & ChatGPT","url":"/mcp/keys"}]'
+OLD_NAV_LINK='[{"text":"Claude verbinden","url":"/mcp/keys"}]'
 existing_extras=$(get_var "$VARS" OVERLEAF_HEADER_EXTRAS)
-if [[ -z "$existing_extras" ]]; then
+if [[ "$existing_extras" == "$OLD_NAV_LINK" ]]; then
+  # Our own earlier entry: rename it
+  grep -vxF "OVERLEAF_HEADER_EXTRAS=$OLD_NAV_LINK" "$VARS" > "$VARS.tmp" && cat "$VARS.tmp" > "$VARS" && rm -f "$VARS.tmp"
+  echo "OVERLEAF_HEADER_EXTRAS=$NAV_LINK" >> "$VARS"
+  echo "Renamed the menu entry to \"Claude & ChatGPT\"."
+elif [[ -z "$existing_extras" ]]; then
   { echo ""; echo "# Menu entry for overleaf-mcp (personal keys and how to connect Claude)"; echo "OVERLEAF_HEADER_EXTRAS=$NAV_LINK"; } >> "$VARS"
-  echo "Added the menu entry \"Claude verbinden\" (OVERLEAF_HEADER_EXTRAS)."
+  echo "Added the menu entry \"Claude & ChatGPT\" (OVERLEAF_HEADER_EXTRAS)."
 elif [[ "$existing_extras" != *"/mcp/keys"* ]]; then
   echo "OVERLEAF_HEADER_EXTRAS is already set. To get a menu entry for the key page,"
   echo "add this item to the JSON list in $VARS:"
-  echo '    {"text":"Claude verbinden","url":"/mcp/keys"}'
+  echo '    {"text":"Claude & ChatGPT","url":"/mcp/keys"}'
 fi
 
 # ---------------------------------------------------------------------------
@@ -270,7 +276,7 @@ c) Personal keys: everybody with an Overleaf account can create their own
 
        $PUBLIC_URL/mcp/keys
 
-   (menu entry "Claude verbinden" in Overleaf). Or use the server token:
+   (menu entry "Claude & ChatGPT" in Overleaf). Or use the server token:
 
    Connect Claude Code:
 

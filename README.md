@@ -177,7 +177,7 @@ Unter `https://tex.example.org/mcp/keys` kann jede Person, die in Overleaf
 angemeldet ist, eigene Schlüssel erstellen und widerrufen. Die Seite zeigt
 den neuen Schlüssel einmal an und setzt ihn gleich in die Anleitungen für
 claude.ai und Claude Code ein. Das Installationsskript fügt in Overleaf
-den Menüpunkt „Claude verbinden“ ein, der dorthin führt
+den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
 (`OVERLEAF_HEADER_EXTRAS` in `config/variables.env`).
 
 - Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
@@ -195,7 +195,10 @@ den Menüpunkt „Claude verbinden“ ein, der dorthin führt
 ## Verbinden
 
 Am einfachsten über einen persönlichen Schlüssel von `/mcp/keys`; die Seite
-zeigt die fertigen Befehle. Daneben gibt es den Server-Token aus
+zeigt die fertigen Anleitungen für claude.ai, ChatGPT und Claude Code.
+claude.ai und ChatGPT können keinen eigenen Header senden und brauchen
+deshalb `ALLOW_TOKEN_IN_PATH=true` (Schlüssel in der URL). Eigene
+MCP-Server gibt es laut OpenAI in ChatGPT Business, Enterprise und Edu. Daneben gibt es den Server-Token aus
 `config/overleaf-mcp.env` (`MCP_TOKEN`). Er arbeitet als das Konto aus
 `OVERLEAF_USER_EMAIL` und signiert außerdem Download-Links und die
 Formulare auf `/mcp/keys`. Wird er geändert, verlieren offene Formulare

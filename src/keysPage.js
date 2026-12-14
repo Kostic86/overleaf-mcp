@@ -1,5 +1,6 @@
 // /mcp/keys: a page where people who are logged in to Overleaf create and
-// revoke their personal keys and learn how to connect Claude.
+// revoke their personal keys and learn how to connect Claude, ChatGPT and
+// other MCP clients.
 //
 // Login is checked by asking Overleaf itself: the browser sends its Overleaf
 // session cookie to /mcp/keys too (same site), and the server forwards it to
@@ -97,17 +98,40 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
   const claudeCode = `claude mcp add --transport http overleaf ${base}/mcp --header "Authorization: Bearer ${keyOrPlaceholder}"`
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
 
+  const urlField = newKey
+    ? copyField(connectorUrl, 'Adresse')
+    : `<code>${escapeHtml(connectorUrl)}</code> (erst einen Schlüssel erstellen)`
+  const notEnabled = app => `<p>Auf diesem Server ist die Verbindung über ${app} nicht freigeschaltet
+        (<code>ALLOW_TOKEN_IN_PATH</code>). Frag die Person, die Overleaf betreibt.</p>`
+
   const claudeAi = config.allowTokenInPath
     ? `<ol>
         <li>Öffne in claude.ai <strong>Einstellungen → Connectors</strong>.</li>
         <li>Klicke auf <strong>Benutzerdefinierten Connector hinzufügen</strong>.</li>
         <li>Name: <code>Overleaf</code></li>
-        <li>URL: ${newKey ? copyField(connectorUrl, 'Connector-URL') : `<code>${escapeHtml(connectorUrl)}</code> (erst einen Schlüssel erstellen)`}</li>
+        <li>URL: ${urlField}</li>
         <li>Die Felder unter „Erweiterte Einstellungen“ leer lassen und <strong>Hinzufügen</strong> klicken.</li>
         <li>In einem Chat über das Werkzeug-Menü unten im Eingabefeld <strong>Overleaf</strong> einschalten.</li>
       </ol>`
-    : `<p>Auf diesem Server ist die Verbindung über claude.ai nicht freigeschaltet
-        (<code>ALLOW_TOKEN_IN_PATH</code>). Frag die Person, die Overleaf betreibt.</p>`
+    : notEnabled('claude.ai')
+
+  // Steps as in OpenAI's help article "Connecting custom MCP servers in
+  // ChatGPT" (Plugins page, December 2026). ChatGPT's menus are in English.
+  const chatGpt = config.allowTokenInPath
+    ? `<ol>
+        <li>Öffne <strong>chatgpt.com/plugins</strong> im Browser.</li>
+        <li>Klicke auf den <strong>Plus-Knopf</strong> und dann auf <strong>Add custom MCP server</strong>.</li>
+        <li>Name: <code>Overleaf</code>, Beschreibung z. B. <code>Overleaf-Projekte lesen, bearbeiten und kompilieren</code></li>
+        <li>Unter <strong>Connection</strong> diese URL eintragen: ${urlField}</li>
+        <li>Authentifizierung: <strong>keine</strong> (No authentication) – der Schlüssel steckt schon in der URL.</li>
+        <li>Den Haken bei <strong>I understand and want to continue</strong> setzen und <strong>Create as a plugin</strong> klicken.
+          ChatGPT zeigt dann die Werkzeuge des Servers an.</li>
+        <li>Im Chat <strong>@</strong> tippen und <strong>Overleaf</strong> auswählen. Vor Änderungen fragt ChatGPT nach deiner Bestätigung.</li>
+      </ol>
+      <p class="muted">Laut OpenAI gibt es eigene MCP-Server in ChatGPT Business, Enterprise und Edu, im Browser;
+      bei Business dürfen nur Admins und Owner sie anlegen. Fehlt bei dir der Punkt „Add custom MCP server“,
+      erlaubt dein ChatGPT-Tarif oder dein Arbeitsbereich das nicht.</p>`
+    : notEnabled('ChatGPT')
 
   const keyRows = keys.length
     ? keys
@@ -135,7 +159,7 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
-<title>Claude mit Overleaf verbinden</title>
+<title>Claude und ChatGPT mit Overleaf verbinden</title>
 <style nonce="${nonce}">
   :root { --green: #138a07; --green-dark: #0b6a03; --red: #b42318; --text: #1b222c; --muted: #5d6879; --line: #d9dde3; --bg: #f4f5f6; }
   * { box-sizing: border-box; }
@@ -175,13 +199,14 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
 </head>
 <body>
 <header>
-  <strong>Overleaf × Claude</strong>
+  <strong>Overleaf × KI-Assistenten</strong>
   <span>${escapeHtml(name || user.email)} · <a href="/project">Zurück zu Overleaf</a></span>
 </header>
 <main>
-  <h1>Claude mit Overleaf verbinden</h1>
-  <p class="muted">Mit einem persönlichen Schlüssel kann Claude deine Overleaf-Projekte lesen, bearbeiten
-  und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai (Browser und App) und in Claude Code.</p>
+  <h1>Claude und ChatGPT mit Overleaf verbinden</h1>
+  <p class="muted">Mit einem persönlichen Schlüssel kann ein KI-Assistent deine Overleaf-Projekte lesen, bearbeiten
+  und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai, ChatGPT, Claude Code und anderen
+  Programmen, die MCP unterstützen.</p>
 
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
   ${error ? `<div class="notice err">${escapeHtml(error)}</div>` : ''}
@@ -202,15 +227,17 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
     <p>Erstelle einen Schlüssel pro Gerät oder Programm. So kannst du einzelne später widerrufen.</p>
     <form method="post" action="${PAGE_PATH}" class="create">
       <input type="hidden" name="form_token" value="${token}">
-      <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="Name, z. B. claude.ai oder Laptop" aria-label="Name des Schlüssels" required>
+      <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="Name, z. B. ChatGPT oder claude.ai" aria-label="Name des Schlüssels" required>
       <button type="submit" class="primary">Schlüssel erstellen</button>
     </form>
   </section>
 
   <section>
-    <h2><span class="step">2</span>Mit Claude verbinden</h2>
+    <h2><span class="step">2</span>Verbinden</h2>
     <h3>In claude.ai (Browser, Desktop- und Handy-App)</h3>
     ${claudeAi}
+    <h3>In ChatGPT</h3>
+    ${chatGpt}
     <h3>In Claude Code (Terminal)</h3>
     <p>Diesen Befehl einmal ausführen:</p>
     ${newKey ? copyField(claudeCode, 'Befehl') : `<p><code>${escapeHtml(claudeCode)}</code></p>`}
@@ -219,7 +246,7 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
 
   <section>
     <h2><span class="step">3</span>Ausprobieren</h2>
-    <p>Bitte Claude zum Beispiel:</p>
+    <p>Bitte Claude oder ChatGPT zum Beispiel:</p>
     <ul class="examples">
       <li>„Zeig mir meine Overleaf-Projekte.“</li>
       <li>„Lies die Einleitung meines Papers und schlag Kürzungen vor.“</li>
@@ -243,8 +270,10 @@ function renderPage({ req, config, user, keys, newKey, message, error, nonce }) 
     <ul>
       <li>Ein Schlüssel ist so viel wert wie dein Passwort: Wer ihn hat, kann deine Projekte lesen, ändern und Dateien löschen.
       Gib ihn nicht weiter. Hast du ihn verloren oder versehentlich geteilt, widerrufe ihn hier.</li>
-      <li>Claude sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch Claude nur lesen.</li>
-      <li>Archivierte und gelöschte Projekte zeigt Claude nur auf Nachfrage.</li>
+      <li>Der Assistent sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch er nur lesen.</li>
+      <li>Archivierte und gelöschte Projekte zeigt er nur auf Nachfrage.</li>
+      <li>Andere MCP-Programme verbinden sich mit <code>${escapeHtml(base)}/mcp</code> (Streamable HTTP) und dem Header
+      <code>Authorization: Bearer &lt;Schlüssel&gt;</code>, oder mit der Adresse samt Schlüssel wie oben.</li>
     </ul>
   </section>
 </main>
