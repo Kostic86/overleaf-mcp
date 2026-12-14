@@ -223,6 +223,10 @@ npm install
 ```
 
 ```bash
+npm test
+```
+
+```bash
 MCP_TOKEN=... OVERLEAF_USER_EMAIL=... WEB_API_USER=overleaf WEB_API_PASSWORD=... node src/server.js
 ```
 

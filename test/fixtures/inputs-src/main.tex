@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lipsum}
+\begin{document}
+Intro text (with parentheses) and a page.
+\input{sections/a}
+\lipsum[1-6]
+\input{sections/b}
+Back in main (still).
+
+\hbox to 2cm{Overfull in main after inputs}
+\end{document}

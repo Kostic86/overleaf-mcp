@@ -405,7 +405,8 @@ export function registerTools(server, overleaf, config) {
       title: 'Compile',
       description:
         'Compile the project with its current content, including unsaved changes from open editors. ' +
-        'Returns status, errors, warnings and bad boxes, and a download link for the PDF.',
+        'Returns status, errors, warnings and bad boxes with file and line, and a download link for the PDF. ' +
+        'Repeated bad boxes at the same place are merged (count); overfull boxes come first, largest first.',
       inputSchema: {
         project: projectArg,
         root_file: z.string().optional().describe('Main .tex file, if not the project\'s main document'),
