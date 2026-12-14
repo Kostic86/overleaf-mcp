@@ -22,8 +22,8 @@ export function loadConfig() {
     host: process.env.HOST || '0.0.0.0',
     port: Number(process.env.PORT || 8090),
     token,
-    // Public base URL of this server, used for download links,
-    // e.g. https://mcp.tex.example.org
+    // Public base URL under which /mcp is reachable, used for download
+    // links, e.g. https://tex.example.org (no /mcp at the end)
     publicUrl: process.env.PUBLIC_URL ? trimSlash(process.env.PUBLIC_URL) : null,
     // Allow the token as last path segment (/mcp/<token>) for clients that
     // cannot send an Authorization header.

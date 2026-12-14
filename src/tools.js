@@ -76,7 +76,7 @@ export function makeDownloadLink(config, projectId, kind) {
   const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS
   const sig = sign(config.token, projectId, kind, expires)
   const file = kind === 'pdf' ? 'output.pdf' : 'project.zip'
-  return `${config.publicUrl}/download/${projectId}/${file}?expires=${expires}&sig=${sig}`
+  return `${config.publicUrl}/mcp/download/${projectId}/${file}?expires=${expires}&sig=${sig}`
 }
 
 export function verifyDownloadLink(config, projectId, kind, expires, sig) {

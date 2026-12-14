@@ -11,6 +11,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const url = process.env.MCP_URL || 'http://127.0.0.1:8090/mcp'
+
+// Fetch a signed download link from the server under test rather than via
+// PUBLIC_URL, which may not be routed yet (reverse proxy not set up).
+function fetchLink(href) {
+  const link = new URL(href)
+  return fetch(new URL(link.pathname + link.search, url))
+}
 const token = process.env.MCP_TOKEN
 if (!token) {
   console.error('Set MCP_TOKEN')
@@ -89,7 +96,7 @@ check('search_project', search.text.includes('sections/intro.tex:2:'), search.te
 const compiled = await call('compile', { project })
 check('compile succeeds', compiled.json?.status === 'success', `status ${compiled.json?.status}, ${JSON.stringify(compiled.json?.counts)}`)
 if (compiled.json?.pdf?.startsWith('http')) {
-  const pdf = await fetch(compiled.json.pdf)
+  const pdf = await fetchLink(compiled.json.pdf)
   const bytes = Buffer.from(await pdf.arrayBuffer())
   check('PDF download link works', pdf.ok && bytes.subarray(0, 5).toString() === '%PDF-', `${bytes.length} bytes`)
 }
@@ -125,7 +132,7 @@ check('delete_file', !deleted.isError, deleted.text)
 
 const zipLink = await call('get_download_link', { project, kind: 'zip' })
 if (zipLink.text.startsWith('http')) {
-  const zip = await fetch(zipLink.text)
+  const zip = await fetchLink(zipLink.text)
   const bytes = Buffer.from(await zip.arrayBuffer())
   check('ZIP download link works', zip.ok && bytes.subarray(0, 2).toString() === 'PK', `${bytes.length} bytes`)
 }

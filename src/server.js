@@ -85,18 +85,11 @@ const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '75mb' }))
 
-app.get('/health', (req, res) => {
+function health(req, res) {
   res.json({ ok: true })
-})
-
-app.post('/mcp', requireToken, handleMcp)
-app.get('/mcp', requireToken, methodNotAllowed)
-app.delete('/mcp', requireToken, methodNotAllowed)
-if (config.allowTokenInPath) {
-  app.post('/mcp/:token', requireToken, handleMcp)
-  app.get('/mcp/:token', requireToken, methodNotAllowed)
-  app.delete('/mcp/:token', requireToken, methodNotAllowed)
 }
+app.get('/health', health)
+app.get('/mcp/health', health)
 
 async function pipe(upstream, res, contentType, filename) {
   res.set('Content-Type', contentType)
@@ -105,7 +98,7 @@ async function pipe(upstream, res, contentType, filename) {
   Readable.fromWeb(upstream.body).pipe(res)
 }
 
-app.get('/download/:projectId/:file', async (req, res) => {
+app.get('/mcp/download/:projectId/:file', async (req, res) => {
   const { projectId, file } = req.params
   const kind = { 'output.pdf': 'pdf', 'project.zip': 'zip' }[file]
   if (
@@ -131,6 +124,15 @@ app.get('/download/:projectId/:file', async (req, res) => {
     if (!res.headersSent) res.status(500).send('Download failed')
   }
 })
+
+app.post('/mcp', requireToken, handleMcp)
+app.get('/mcp', requireToken, methodNotAllowed)
+app.delete('/mcp', requireToken, methodNotAllowed)
+if (config.allowTokenInPath) {
+  app.post('/mcp/:token', requireToken, handleMcp)
+  app.get('/mcp/:token', requireToken, methodNotAllowed)
+  app.delete('/mcp/:token', requireToken, methodNotAllowed)
+}
 
 const httpServer = app.listen(config.port, config.host, () => {
   console.log(

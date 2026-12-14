@@ -52,127 +52,101 @@ Overleaf selbst verändert wird.
 
 Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
 erzeugt es bei jedem Neuerstellen des Containers neu, außer es ist
-zusammen mit vier weiteren Geheimnissen fest eingestellt. Schritt 2 der
-Installation erledigt das.
+zusammen mit vier weiteren Geheimnissen fest eingestellt. Das
+Installationsskript erledigt das.
 
 ## Installation
 
-Die Pfade gehen davon aus, dass das Toolkit in `/srv/overleaf-toolkit`
-liegt. Passe sie an deine Installation an. Wichtig ist nur, dass dieses
-Repository **neben** dem Toolkit-Ordner liegt (siehe Schritt 1).
+Voraussetzungen: Overleaf Community Edition mit dem
+[Overleaf Toolkit](https://github.com/overleaf/toolkit), Docker, ein
+Reverse Proxy mit TLS davor (z. B. Caddy) und ein Overleaf-Konto, mit dem
+der Server arbeiten soll. Die Beispiele gehen davon aus, dass das Toolkit in
+`/srv/overleaf-toolkit` liegt.
 
-### 1. Repository neben das Toolkit legen
-
-```bash
-cd /srv
-git clone <URL dieses Repositorys> overleaf-mcp
-```
-
-Ergebnis: `/srv/overleaf-toolkit` und `/srv/overleaf-mcp` im selben Ordner.
-
-### 2. Overleaf-Geheimnisse festschreiben
-
-Füge die Zeilen aus [`deploy/variables.env.snippet`](deploy/variables.env.snippet)
-an `/srv/overleaf-toolkit/config/variables.env` an und fülle sie mit
-Zufallswerten:
+### 1. Code auf den Server holen
 
 ```bash
-openssl rand -hex 24
+git clone <URL dieses Repositorys> /srv/overleaf-mcp
 ```
 
-`STAGING_PASSWORD` und `V1_HISTORY_PASSWORD` müssen **denselben** Wert
-haben, sonst funktioniert der Versionsverlauf nicht mehr.
+Der Ordner kann irgendwo liegen; das Installationsskript trägt den Pfad ein.
 
-Nebenwirkung: Beim nächsten Neustart werden alle Nutzer einmal abgemeldet,
-weil `CRYPTO_RANDOM` die Sitzungen signiert (sofern kein
-`OVERLEAF_SESSION_SECRET` gesetzt ist). Das passiert bisher bei jedem
-Upgrade ohnehin. Danach bleiben Sitzungen auch über Neustarts erhalten.
-
-### 3. MCP-Server konfigurieren
+### 2. Installationsskript ausführen
 
 ```bash
-cp /srv/overleaf-mcp/deploy/overleaf-mcp.env.example /srv/overleaf-toolkit/config/overleaf-mcp.env
-chmod 600 /srv/overleaf-toolkit/config/overleaf-mcp.env
+sudo /srv/overleaf-mcp/deploy/install.sh /srv/overleaf-toolkit --email du@example.org --public-url https://tex.example.org
 ```
 
-Dann in `config/overleaf-mcp.env` eintragen:
+`--public-url` ist die Adresse, unter der Overleaf erreichbar ist (ohne
+`/mcp`). Für claude.ai zusätzlich `--token-in-path` angeben (siehe
+[Verbinden](#verbinden)).
 
-- `MCP_TOKEN`: neues Geheimnis, z. B. `openssl rand -hex 32`
-- `OVERLEAF_USER_EMAIL`: E-Mail-Adresse deines Overleaf-Kontos
-- `WEB_API_PASSWORD`: derselbe Wert wie in `variables.env`
-- `PUBLIC_URL`: öffentliche Adresse des MCP-Servers, z. B. `https://mcp.tex.example.org`
+Das Skript fragt vor jedem Neustart nach und macht Folgendes:
 
-### 4. Compose-Override einbinden
+1. Es prüft das Toolkit und ob es das Overleaf-Konto gibt.
+2. Es vergleicht die TeX-Live-Pakete im laufenden Container mit dem Image.
+   Wurden nachträglich Pakete mit `tlmgr` installiert, gingen sie beim
+   Neuerstellen des Containers verloren. Das Skript sichert sie dann als
+   eigenes Image (`docker commit`) und trägt es in `config/version` ein,
+   wie in der Toolkit-Doku `doc/ce-upgrading-texlive.md` beschrieben.
+3. Es sichert `config/` nach `config.backup-<Zeitstempel>`.
+4. Es schreibt die fünf Overleaf-Geheimnisse in `config/variables.env` fest
+   (siehe [Wie es funktioniert](#wie-es-funktioniert)). Vorhandene Werte
+   bleiben. Nebenwirkung beim ersten Mal: Alle Nutzer werden einmal
+   abgemeldet.
+5. Es legt `config/overleaf-mcp.env` mit einem neuen Token an und schreibt
+   `config/docker-compose.override.yml`. Gibt es dort schon ein eigenes
+   Override, bricht es ab und sagt, was von Hand zu ergänzen ist.
+6. Es baut `overleaf-mcp` und startet die Container neu (etwa eine Minute
+   Unterbrechung).
+7. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
+   Proxy und den Befehl zum Verbinden aus, mit Token.
 
-```bash
-cp /srv/overleaf-mcp/deploy/docker-compose.override.yml /srv/overleaf-toolkit/config/
-```
+Das Skript lässt sich gefahrlos erneut ausführen, z. B. nach einem
+`git pull`. Token und Einstellungen bleiben dabei erhalten.
 
-Falls dort schon eine `docker-compose.override.yml` liegt, füge die beiden
-Abschnitte von Hand ein.
+### 3. Reverse Proxy
 
-### 5. Starten
+Der Server lauscht auf Port 8090 an der Adresse aus `OVERLEAF_LISTEN_IP`
+(Standard `127.0.0.1`). Alle seine Pfade beginnen mit `/mcp`; Overleaf
+selbst nutzt diesen Pfad nicht. Deshalb genügt eine Zeile im
+**bestehenden** Eintrag für die Overleaf-Domain. Eine eigene Subdomain ist
+nicht nötig.
 
-> **Vorher prüfen: zusätzlich installierte TeX-Pakete.** Dieser Schritt
-> erstellt den Container `sharelatex` neu. Alles, was nachträglich mit
-> `tlmgr install` im laufenden Container installiert wurde (z. B.
-> `scheme-full`), geht dabei verloren, wenn es nicht in ein eigenes Image
-> übernommen wurde. Das Standard-Image enthält nur eine Minimal-Installation
-> (ohne `acmart`, `xkeyval` usw.). Prüfe mit
-> `docker exec sharelatex kpsewhich xkeyval.sty`. Gibt der Befehl einen Pfad
-> aus und nutzt `config/version` noch das Standard-Image, sichere den Stand
-> zuerst als eigenes Image, wie in der Toolkit-Doku `doc/ce-upgrading-texlive.md`
-> beschrieben (`docker commit sharelatex sharelatex/sharelatex:<version>-with-texlive-full`
-> und diesen Tag in `config/version` eintragen).
-
-```bash
-cd /srv/overleaf-toolkit && bin/up -d
-```
-
-Der Container `sharelatex` wird dabei neu erstellt (kurze Unterbrechung),
-und `overleaf-mcp` wird gebaut und gestartet. Prüfen:
-
-```bash
-curl http://127.0.0.1:8090/health
-```
-
-```bash
-docker logs overleaf-mcp
-```
-
-Erwartet: `{"ok":true}` und `overleaf-mcp listening on 0.0.0.0:8090 for <deine E-Mail>`.
-
-### 6. Reverse Proxy mit TLS
-
-Der Port 8090 ist nur auf `127.0.0.1` veröffentlicht. Leite eine eigene
-Subdomain darauf. Eine Subdomain ist besser als ein Pfad unter der
-Overleaf-Domain, weil sich die Pfade sonst mit Overleaf überschneiden können.
-
-Caddy:
+Caddy (Caddy wertet Regeln mit Pfad vor der allgemeinen Regel aus, die
+Reihenfolge im Block ist also egal):
 
 ```
-mcp.tex.example.org {
-    reverse_proxy 127.0.0.1:8090
+tex.example.org {
+    reverse_proxy /mcp* 127.0.0.1:8090
+    reverse_proxy 127.0.0.1:8080        # bestehende Zeile für Overleaf
 }
 ```
 
-Nginx (Zertifikat z. B. über certbot):
+```bash
+sudo systemctl reload caddy
+```
+
+Nginx:
 
 ```nginx
-server {
-    listen 443 ssl;
-    server_name mcp.tex.example.org;
-    # ssl_certificate ...; ssl_certificate_key ...;
+location /mcp {
+    proxy_pass http://127.0.0.1:8090;
+    proxy_set_header Host $host;
     client_max_body_size 80m;
-    location / {
-        proxy_pass http://127.0.0.1:8090;
-        proxy_set_header Host $host;
-        proxy_read_timeout 300s;   # lange Kompilierläufe
-    }
+    proxy_read_timeout 300s;   # lange Kompilierläufe
 }
 ```
 
-### 7. Testen
+Prüfen, von irgendwo:
+
+```bash
+curl https://tex.example.org/mcp/health
+```
+
+Erwartet: `{"ok":true}`.
+
+### 4. Testen
 
 Der Smoke-Test legt ein Projekt „overleaf-mcp smoke test …“ an, arbeitet
 darin und lässt es stehen, damit du es dir ansehen kannst. Lösche es
@@ -182,26 +156,35 @@ danach in Overleaf.
 docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
 ```
 
-Der Token wird aus der Konfiguration des Containers genommen. Um auch den
-Weg über den Reverse Proxy zu prüfen, setze stattdessen
-`MCP_URL=https://mcp.tex.example.org/mcp`.
-
 Führe ihn auch nach jedem Overleaf-Upgrade aus, weil der Server interne
 Schnittstellen nutzt, die Overleaf ändern kann.
 
+### Ohne Skript
+
+Die Bausteine liegen in `deploy/`: [`variables.env.snippet`](deploy/variables.env.snippet)
+für `config/variables.env` (`STAGING_PASSWORD` und `V1_HISTORY_PASSWORD`
+müssen gleich sein), [`overleaf-mcp.env.example`](deploy/overleaf-mcp.env.example)
+als `config/overleaf-mcp.env` und
+[`docker-compose.override.yml`](deploy/docker-compose.override.yml) nach
+`config/`, mit dem Pfad zu diesem Repository unter `build:`. Danach
+`bin/up -d` im Toolkit.
+
 ## Verbinden
+
+Der Token steht in `config/overleaf-mcp.env` (`MCP_TOKEN`).
 
 ### Claude Code
 
 ```bash
-claude mcp add --transport http overleaf https://mcp.tex.example.org/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+claude mcp add --transport http overleaf https://tex.example.org/mcp --header "Authorization: Bearer <MCP_TOKEN>"
 ```
 
 ### claude.ai (eigener Connector)
 
 Eigene Connectors in claude.ai können keinen festen Authorization-Header
-senden. Setze dafür `ALLOW_TOKEN_IN_PATH=true` und trage als URL
-`https://mcp.tex.example.org/mcp/<MCP_TOKEN>` ein. Wer diese URL kennt,
+senden. Installiere dafür mit `--token-in-path` (oder setze
+`ALLOW_TOKEN_IN_PATH=true` und führe das Skript erneut aus) und trage als
+URL `https://tex.example.org/mcp/<MCP_TOKEN>` ein. Wer diese URL kennt,
 hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
 
 ## Wichtig zu wissen
