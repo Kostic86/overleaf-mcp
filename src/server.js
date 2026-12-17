@@ -10,6 +10,7 @@ import { Overleaf } from './overleaf.js'
 import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
+import { adminRouter } from './adminPage.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -162,9 +163,12 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
   }
 })
 
-// Before /mcp/:token, which would otherwise catch /mcp/keys
+// Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
   app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, serverTokenInfo }))
+}
+if (config.adminPage) {
+  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore }))
 }
 
 app.post('/mcp', requireToken, handleMcp)

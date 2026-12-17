@@ -12,7 +12,7 @@ import { KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH } from './keys.js'
 
 const PAGE_PATH = '/mcp/keys'
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -23,7 +23,7 @@ function escapeHtml(value) {
 }
 
 /** The logged-in Overleaf user for this request, or null. */
-async function overleafUserFromSession(req, config, overleaf) {
+export async function overleafUserFromSession(req, config, overleaf) {
   if (!req.headers.cookie) return null
   let res
   try {
@@ -74,7 +74,7 @@ function baseUrl(req, config) {
   return `${proto}://${req.headers.host}`
 }
 
-function formatDate(date, config) {
+export function formatDate(date, config) {
   if (!date) return 'noch nie'
   return new Date(date).toLocaleString('de-DE', {
     timeZone: config.displayTimeZone,
@@ -212,7 +212,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
 <body>
 <header>
   <strong>Overleaf × KI-Assistenten</strong>
-  <span>${escapeHtml(name || user.email)} · <a href="/project">Zurück zu Overleaf</a></span>
+  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ' <a href="/mcp/admin/users">Alle Nutzer</a> ·' : ''} <a href="/project">Zurück zu Overleaf</a></span>
 </header>
 <main>
   <h1>Claude und ChatGPT mit Overleaf verbinden</h1>
@@ -316,7 +316,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
 </html>`
 }
 
-function sendPage(res, html, nonce, status = 200) {
+export function sendPage(res, html, nonce, status = 200) {
   res
     .status(status)
     .set({

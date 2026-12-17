@@ -31,6 +31,9 @@ export function loadConfig() {
     // Let everybody with an Overleaf account create personal keys at
     // /mcp/keys. Each key acts as the user who created it.
     userKeys: process.env.USER_KEYS !== 'false',
+    // Page at /mcp/admin/users listing all Overleaf accounts, for Overleaf
+    // admins only
+    adminPage: process.env.ADMIN_PAGE !== 'false',
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

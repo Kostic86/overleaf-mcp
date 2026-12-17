@@ -192,6 +192,26 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
   Formular-Token).
 - Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
 
+## Alle Nutzer anzeigen (für Admins)
+
+Overleaf Community Edition hat keine Nutzerliste; `/admin/user` gibt es nur
+in Server Pro. Der MCP-Server bringt deshalb unter
+`https://tex.example.org/mcp/admin/users` eine eigene Seite mit:
+
+- alle Konten mit Name, E-Mail, Admin-Kennzeichen und Status („Aktiv“,
+  „E-Mail unbestätigt“ oder „Einladung offen“, wenn ein über
+  `/admin/register` angelegtes Konto noch kein Passwort hat)
+- Registrierung, letzte Aktivität, Anzahl Logins, eigene Projekte und
+  MCP-Schlüssel
+- Suche, Filter, Sortieren per Klick auf die Spaltenköpfe und Export als
+  CSV (`/mcp/admin/users.csv`, Semikolon-getrennt für Excel)
+
+Die Seite ist nur für Konten mit `isAdmin` in Overleaf; alle anderen
+bekommen 403. Die Anmeldung läuft wie bei `/mcp/keys` über die
+Overleaf-Sitzung im Browser. Die Seite liest nur, sie ändert nichts. Admins
+finden auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
+`ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
+
 ## Verbinden
 
 Am einfachsten über einen persönlichen Schlüssel von `/mcp/keys`; die Seite

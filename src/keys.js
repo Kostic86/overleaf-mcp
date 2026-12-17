@@ -49,6 +49,14 @@ export class KeyStore {
     return key
   }
 
+  /** Number of keys and last use per user id (as string), for the admin page. */
+  async statsByUser() {
+    const rows = await this.keys
+      .aggregate([{ $group: { _id: '$userId', count: { $sum: 1 }, lastUsedAt: { $max: '$lastUsedAt' } } }])
+      .toArray()
+    return new Map(rows.filter(r => r._id).map(r => [r._id.toString(), { count: r.count, lastUsedAt: r.lastUsedAt }]))
+  }
+
   async list(userId) {
     return this.keys
       .find({ userId }, { projection: { hash: 0 } })
