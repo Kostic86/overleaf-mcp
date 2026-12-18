@@ -275,6 +275,30 @@ export class Overleaf {
     return entry.path
   }
 
+  /**
+   * Move a project to this user's Overleaf trash, or take it out again.
+   * Overleaf does the same in ProjectDeleter.trashProject / untrashProject:
+   * the trash is a per-user list on the project, so other members keep
+   * seeing it, and the user can restore it from the Trash in the project
+   * list. Nothing is deleted.
+   */
+  async setTrashed(project, trashed) {
+    const userId = toObjectId(this.userId)
+    const update = trashed
+      ? { $addToSet: { trashed: userId } }
+      : { $pull: { trashed: userId } }
+    // A trashed project is not also archived for the same user. Very old
+    // projects keep `archived` as a boolean, which $pull cannot handle.
+    if (trashed && Array.isArray(project.archived)) {
+      update.$pull = { archived: userId }
+    }
+    await this.db.collection('projects').updateOne({ _id: project._id }, update)
+  }
+
+  isTrashed(project) {
+    return includesId(project.trashed, this.userId)
+  }
+
   // ---------------------------------------------------------------------
   // Documents (document-updater)
   // ---------------------------------------------------------------------

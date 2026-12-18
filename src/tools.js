@@ -357,6 +357,49 @@ export function registerTools(server, overleaf, config) {
   )
 
   server.registerTool(
+    'trash_project',
+    {
+      title: 'Move project to trash',
+      description:
+        'Move a project to your Overleaf trash, as the Trash button in the project list does. ' +
+        'Nothing is deleted: the project disappears from your list and can be restored with ' +
+        'restore_project or from the Trash in Overleaf. Other members of a shared project keep it.',
+      inputSchema: { project: projectArg },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    handle(async ({ project: ref }) => {
+      const project = await overleaf.getProject(ref)
+      const id = project._id.toString()
+      if (overleaf.isTrashed(project)) {
+        return text(`"${project.name}" (${id}) is already in the trash`)
+      }
+      await overleaf.setTrashed(project, true)
+      return text(`Moved "${project.name}" (${id}) to the trash. Restore it with restore_project.`)
+    })
+  )
+
+  server.registerTool(
+    'restore_project',
+    {
+      title: 'Restore project from trash',
+      description:
+        'Take a project out of your Overleaf trash so that it appears in your project list again. ' +
+        'Find trashed projects with list_projects and include_archived.',
+      inputSchema: { project: projectArg },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    handle(async ({ project: ref }) => {
+      const project = await overleaf.getProject(ref)
+      const id = project._id.toString()
+      if (!overleaf.isTrashed(project)) {
+        return text(`"${project.name}" (${id}) is not in the trash`)
+      }
+      await overleaf.setTrashed(project, false)
+      return text(`Restored "${project.name}" (${id}) from the trash`)
+    })
+  )
+
+  server.registerTool(
     'create_project',
     {
       title: 'Create project',

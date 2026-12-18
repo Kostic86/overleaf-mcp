@@ -27,6 +27,8 @@ Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
 | `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
 | `delete_file` | Datei oder Ordner löschen |
 | `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` |
+| `trash_project` | Projekt in den eigenen Overleaf-Papierkorb verschieben (wiederherstellbar) |
+| `restore_project` | Projekt aus dem Papierkorb zurückholen |
 | `set_main_document` | Hauptdokument festlegen |
 | `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
@@ -50,6 +52,7 @@ Overleaf selbst verändert wird.
 | Dokumente lesen und ändern | Document-Updater, wie der Editor |
 | Dateien anlegen, ersetzen, löschen | interne Web-API (dieselbe Schnittstelle wie die Dropbox-Synchronisierung) |
 | Neue Projekte, ZIP-Export | interne Web-API |
+| Papierkorb | direkt in Mongo, wie Overleaf selbst (Liste `trashed` am Projekt) |
 | Kompilieren | Compile-Dienst (CLSI), Ausgabe über dessen internen Nginx |
 
 Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
