@@ -107,7 +107,58 @@ export class Overleaf {
   async getUser(userId) {
     return this.db
       .collection('users')
-      .findOne({ _id: toObjectId(userId) }, { projection: { _id: 1, email: 1, first_name: 1, last_name: 1 } })
+      .findOne(
+        { _id: toObjectId(userId) },
+        { projection: { _id: 1, email: 1, first_name: 1, last_name: 1, isAdmin: 1 } }
+      )
+  }
+
+  /**
+   * Every Overleaf account with the number of projects it owns, newest first.
+   * For the admin page; never returns password hashes, only whether one is set.
+   */
+  async listAllUsers() {
+    const isSet = field => ({ $not: [{ $in: [{ $type: field }, ['missing', 'null']] }] })
+    const [users, owners] = await Promise.all([
+      this.db
+        .collection('users')
+        .aggregate([
+          {
+            $project: {
+              email: 1,
+              first_name: 1,
+              last_name: 1,
+              isAdmin: 1,
+              signUpDate: 1,
+              lastLoggedIn: 1,
+              lastActive: 1,
+              loginCount: 1,
+              // Accounts made on /admin/register have no password until the
+              // person follows the link in the invitation
+              hasPassword: isSet('$hashedPassword'),
+              confirmed: {
+                $anyElementTrue: [
+                  {
+                    $map: {
+                      input: { $ifNull: ['$emails', []] },
+                      as: 'e',
+                      in: { $and: [{ $eq: ['$$e.email', '$email'] }, isSet('$$e.confirmedAt')] },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          { $sort: { signUpDate: -1, _id: -1 } },
+        ])
+        .toArray(),
+      this.db
+        .collection('projects')
+        .aggregate([{ $group: { _id: '$owner_ref', count: { $sum: 1 } } }])
+        .toArray(),
+    ])
+    const projectCounts = new Map(owners.filter(o => o._id).map(o => [o._id.toString(), o.count]))
+    return users.map(u => ({ ...u, projectCount: projectCounts.get(u._id.toString()) || 0 }))
   }
 
   /**
