@@ -62,6 +62,13 @@ export function loadConfig() {
     // Redis of the Overleaf Toolkit, for live notices to open editors. With
     // a password: redis://:PASSWORD@redis:6379
     redisUrl: process.env.REDIS_URL || 'redis://redis:6379',
+    docstoreUrl: trimSlash(process.env.DOCSTORE_URL || 'http://127.0.0.1:3016'),
+    // Status page: the toolkit's config/version (mounted by the override)
+    // and the folder deploy/backup.sh writes to (mounted read-only)
+    overleafVersionFile: process.env.OVERLEAF_VERSION_FILE || '/etc/overleaf-version',
+    backupDir: process.env.BACKUP_DIR === undefined ? '/backups' : process.env.BACKUP_DIR,
+    // Run the self-check after start and every 6 hours
+    selfCheck: process.env.SELF_CHECK !== 'false',
     filestoreUrl: trimSlash(
       process.env.FILESTORE_URL || 'http://127.0.0.1:3009'
     ),

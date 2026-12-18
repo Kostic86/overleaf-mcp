@@ -12,6 +12,8 @@ import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
+import { statusRoutes } from './statusPage.js'
+import { StatusService } from './status.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -170,8 +172,11 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
 if (config.userKeys) {
   app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, serverTokenInfo }))
 }
+const status = new StatusService(config, overleaf)
 if (config.adminPage) {
-  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore }))
+  const extraRoutes = [statusRoutes({ config, status })]
+  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, extraRoutes }))
+  if (config.selfCheck) status.startBackground()
 }
 
 app.post('/mcp', requireToken, handleMcp)
@@ -192,6 +197,7 @@ const httpServer = app.listen(config.port, config.host, () => {
 
 async function shutdown() {
   httpServer.close()
+  status.stop()
   await overleaf.close()
   process.exit(0)
 }

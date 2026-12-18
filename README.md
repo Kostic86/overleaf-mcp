@@ -120,7 +120,9 @@ Das Skript fragt vor jedem Neustart nach und macht Folgendes:
    Override, bricht es ab und sagt, was von Hand zu ergänzen ist.
 6. Es baut `overleaf-mcp` und startet die Container neu (etwa eine Minute
    Unterbrechung).
-7. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
+7. Mit `--backup-dir /var/backups/overleaf` richtet es tägliche Backups
+   ein (siehe [Backups](#backups)).
+8. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
    Proxy und den Befehl zum Verbinden aus, mit Token.
 
 Das Skript lässt sich gefahrlos erneut ausführen, z. B. nach einem
@@ -233,6 +235,9 @@ nur in Server Pro. Der MCP-Server bringt deshalb unter
   Mitgliedern, Link-Freigabe, Zahl der Dateien, Größe (aktuell und mit
   Versionsverlauf), letzter Änderung und letztem Öffnen. Filter für geteilte,
   lange unveränderte, archivierte und gelöschte Projekte, CSV-Export.
+- **System** (`/mcp/admin/status`): erreichbare Overleaf-Dienste, Versionen
+  (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
+  Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist.
 
 Nur Konten mit `isAdmin` in Overleaf sehen die Seiten; alle anderen bekommen
 403. Die Anmeldung läuft wie bei `/mcp/keys` über die Overleaf-Sitzung im
@@ -240,6 +245,100 @@ Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
 im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
 auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
 `ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
+
+### Statusseite und Selbsttest
+
+Der Selbsttest prüft nur lesend, ob die internen Schnittstellen, die der
+MCP-Server benutzt, noch so antworten wie erwartet: alle Dienste, MongoDB,
+Redis, die Zugangsdaten für die interne Web-API, Docstore, Verlauf, Chat,
+und er kompiliert ein kleines Testdokument (daher die TeX-Live-Version). Er
+läuft eine Minute nach jedem Start, dann alle 6 Stunden, und auf Knopfdruck.
+`SELF_CHECK=false` schaltet die automatischen Läufe ab.
+
+Die Overleaf-Version liest der Server aus `config/version` des Toolkits (das
+Override bindet die Datei ein) und aus der neuesten Datenbank-Migration.
+Ändert sich eins davon, also nach einem Overleaf-Update, steht auf der Seite
+„Overleaf wurde aktualisiert …“, bis ein Selbsttest bestanden ist. Da die
+Container beim Update neu starten, passiert das meist von allein. Gründlicher
+ist danach der vollständige Test, der ein Testprojekt anlegt und bearbeitet:
+
+```bash
+docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
+```
+
+## Backups
+
+`deploy/backup.sh` sichert Overleaf im laufenden Betrieb:
+
+| Datei | Inhalt |
+| --- | --- |
+| `mongo.archive.gz` | die ganze MongoDB: Konten, Projekte, Dokumente, Chat |
+| `redis.rdb` | Redis: gerade offene Dokumente, Warteschlange des Verlaufs |
+| `overleaf-data.tar.gz` | `/var/lib/overleaf/data` ohne Kompilate und Caches: hochgeladene Dateien und Versionsverlauf |
+| `toolkit-config.tar.gz` | `config/` des Toolkits, mit den Secrets |
+
+Vorher schreibt es offene Dokumente aus Redis in die Datenbank. Jeder Lauf
+legt einen Ordner `JJJJ-MM-TT_HHMMSS` an. Behalten werden das neueste Backup
+jedes der letzten 7 Tage und jeder der letzten 4 Wochen (`--keep-daily`,
+`--keep-weekly`). Einrichten, täglich um 03:17 per systemd-Timer:
+
+```bash
+deploy/install.sh /pfad/zum/toolkit --backup-dir /var/backups/overleaf
+```
+
+Das bindet den Ordner außerdem schreibgeschützt in den MCP-Container ein,
+damit die Statusseite das letzte Backup zeigt und warnt, wenn es
+fehlgeschlagen oder älter als 36 Stunden ist. Von Hand:
+
+```bash
+sudo /srv/overleaf-mcp/deploy/backup.sh --dest /var/backups/overleaf --toolkit /pfad/zum/toolkit
+```
+
+```bash
+journalctl -u overleaf-backup
+```
+
+Der Backup-Ordner enthält alle Daten und Secrets und ist nur für root lesbar.
+Er liegt auf demselben Server: Gegen den Verlust des Servers hilft nur eine
+Kopie woanders, z. B. mit `restic` oder `rsync` auf einen anderen Rechner.
+
+### Wiederherstellen
+
+Im Toolkit-Ordner, mit `B=/var/backups/overleaf/<ordner>`. Die Pfade
+`data/overleaf` und `data/redis` sind die Vorgaben aus `config/overleaf.rc`
+(`OVERLEAF_DATA_PATH`, `REDIS_DATA_PATH`; ältere Installationen:
+`data/sharelatex`).
+
+```bash
+cd $B && sha256sum -c SHA256SUMS && cd -
+```
+
+```bash
+bin/stop
+```
+
+```bash
+tar -xzf $B/overleaf-data.tar.gz -C data/overleaf
+```
+
+```bash
+cp $B/redis.rdb data/redis/dump.rdb
+```
+
+```bash
+bin/docker-compose up -d mongo
+```
+
+```bash
+docker exec -i mongo mongorestore --drop --archive --gzip < $B/mongo.archive.gz
+```
+
+```bash
+bin/up -d
+```
+
+`toolkit-config.tar.gz` braucht es nur auf einem neuen Server: vor dem
+ersten Start nach `config/` entpacken, damit die Secrets dieselben sind.
 
 ## Verbinden
 

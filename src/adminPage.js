@@ -5,6 +5,7 @@
 //   /mcp/admin/users         all accounts
 //   /mcp/admin/users/:id     one account: projects, MCP keys, actions
 //   /mcp/admin/projects      all projects with owner, members and size
+//   /mcp/admin/status        services, versions, disks, backups (statusPage.js)
 //
 // Login works as on /mcp/keys: the browser's Overleaf session cookie is
 // checked with Overleaf itself, then the account must have isAdmin set.
@@ -23,7 +24,7 @@ import {
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
 
-const BASE = '/mcp/admin'
+export const BASE = '/mcp/admin'
 const ACTIVE_DAYS = 30
 const STALE_DAYS = 365
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -83,7 +84,7 @@ const PROJECT_STATES = {
   trashed: { label: 'Im Papierkorb', cls: 'warn' },
 }
 
-function formToken(config, adminId) {
+export function formToken(config, adminId) {
   return createHmac('sha256', config.token).update(`admin-form:${adminId}`).digest('hex')
 }
 
@@ -167,12 +168,18 @@ const STYLE = `
   .badge.never, .badge.warn { color: var(--amber); border-color: #f0d9a8; background: #fff8e6; }
   .badge.muted { color: var(--muted); border-color: var(--line); background: #f4f5f6; }
   .badge.admin { color: #fff; background: #1b222c; border-color: #1b222c; }
+  .badge.err { color: var(--red); border-color: #f1b0aa; background: #fdecea; }
   dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; }
   dl.facts dt { color: var(--muted); }
   dl.facts dd { margin: 0; }
   .notice { padding: 10px 14px; border-radius: 6px; margin-bottom: 20px; }
   .notice.ok { background: #e7f6e5; border: 1px solid #b7e1b1; }
   .notice.err { background: #fdecea; border: 1px solid #f1b0aa; }
+  .notice.warn { background: #fff8e6; border: 1px solid #f0d9a8; }
+  .notice ul { margin: 4px 0 0; padding-left: 20px; }
+  meter { width: 100%; min-width: 120px; }
+  .mt { margin-top: 14px; }
+  pre { background: #eef0f2; padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
   .newlink { border: 2px solid var(--green); background: #f3fbf2; }
   .copy { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
   .copy code { flex: 1; padding: 8px 10px; display: block; background: #eef0f2; border-radius: 4px; word-break: break-all; font-size: 13px; }
@@ -242,7 +249,7 @@ const TABLE_SCRIPT = `
   })()
 `
 
-function layout({ title, admin, nonce, active, body }) {
+export function layout({ title, admin, nonce, active, body }) {
   const nav = [
     { key: 'users', href: `${BASE}/users`, label: 'Nutzer' },
     { key: 'projects', href: `${BASE}/projects`, label: 'Projekte' },
@@ -277,7 +284,7 @@ ${body}
 </html>`
 }
 
-function tile(value, label) {
+export function tile(value, label) {
   return `<div class="tile"><div class="value">${escapeHtml(value)}</div><div class="label">${escapeHtml(label)}</div></div>`
 }
 
@@ -676,7 +683,7 @@ export function renderProjectsCsv(projects) {
 // Router
 // -----------------------------------------------------------------------
 
-export function adminRouter({ config, overleaf, keyStore }) {
+export function adminRouter({ config, overleaf, keyStore, extraRoutes = [] }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
@@ -718,6 +725,9 @@ export function adminRouter({ config, overleaf, keyStore }) {
   }
 
   router.get('/', (req, res) => res.redirect(302, `${BASE}/users`))
+
+  // Pages from other modules, behind the same login and form checks
+  for (const add of extraRoutes) add(router, { checkForm })
 
   router.get('/users', async (req, res) => {
     const nonce = randomBytes(16).toString('base64')
