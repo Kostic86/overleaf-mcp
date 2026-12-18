@@ -30,6 +30,24 @@ const ACCESS_FIELDS = [
 
 const WRITE_LEVELS = new Set(['owner', 'readAndWrite'])
 
+// Password links made on the admin page are valid this long, like the ones
+// Overleaf sends from /admin/register
+const PASSWORD_LINK_DAYS = 7
+
+export function neverLoggedIn(user) {
+  return !user.lastLoggedIn && !user.loginCount
+}
+
+/** Number of people with access to a project, the owner included. */
+function countMembers(project) {
+  const ids = new Set()
+  for (const [field] of ACCESS_FIELDS) {
+    const value = project[field]
+    for (const id of Array.isArray(value) ? value : value ? [value] : []) ids.add(String(id))
+  }
+  return ids.size
+}
+
 const VALID_COMPILERS = ['pdflatex', 'latex', 'xelatex', 'lualatex']
 
 const PROJECT_LIST_PROJECTION = {
@@ -121,10 +139,9 @@ export class Overleaf {
 
   /**
    * Every Overleaf account with the number of projects it owns, newest first.
-   * For the admin page; never returns password hashes, only whether one is set.
+   * For the admin page.
    */
   async listAllUsers() {
-    const isSet = field => ({ $not: [{ $in: [{ $type: field }, ['missing', 'null']] }] })
     const [users, owners] = await Promise.all([
       this.db
         .collection('users')
@@ -139,20 +156,6 @@ export class Overleaf {
               lastLoggedIn: 1,
               lastActive: 1,
               loginCount: 1,
-              // Accounts made on /admin/register have no password until the
-              // person follows the link in the invitation
-              hasPassword: isSet('$hashedPassword'),
-              confirmed: {
-                $anyElementTrue: [
-                  {
-                    $map: {
-                      input: { $ifNull: ['$emails', []] },
-                      as: 'e',
-                      in: { $and: [{ $eq: ['$$e.email', '$email'] }, isSet('$$e.confirmedAt')] },
-                    },
-                  },
-                ],
-              },
             },
           },
           { $sort: { signUpDate: -1, _id: -1 } },
@@ -165,6 +168,199 @@ export class Overleaf {
     ])
     const projectCounts = new Map(owners.filter(o => o._id).map(o => [o._id.toString(), o.count]))
     return users.map(u => ({ ...u, projectCount: projectCounts.get(u._id.toString()) || 0 }))
+  }
+
+  // ---------------------------------------------------------------------
+  // Administration (only used by the admin pages)
+  // ---------------------------------------------------------------------
+
+  /** One account with the fields the admin page shows, or null. */
+  async getUserDetails(userId) {
+    if (!ObjectId.isValid(String(userId))) return null
+    return this.db.collection('users').findOne(
+      { _id: new ObjectId(String(userId)) },
+      {
+        projection: {
+          email: 1,
+          emails: 1,
+          first_name: 1,
+          last_name: 1,
+          isAdmin: 1,
+          signUpDate: 1,
+          lastLoggedIn: 1,
+          lastActive: 1,
+          loginCount: 1,
+          lastLoginIp: 1,
+        },
+      }
+    )
+  }
+
+  /** Projects the user owns or is a member of, with the user's access. */
+  async listProjectsOfUser(userId) {
+    const id = toObjectId(userId)
+    const scoped = this.forUser(id)
+    const or = ACCESS_FIELDS.map(([field]) => ({ [field]: id }))
+    const projects = await this.db
+      .collection('projects')
+      .find({ $or: or }, { projection: PROJECT_LIST_PROJECTION })
+      .sort({ lastUpdated: -1 })
+      .toArray()
+    const owners = await this.getUsersById(projects.map(p => p.owner_ref))
+    return projects.map(p => ({
+      id: p._id.toString(),
+      name: p.name,
+      access: scoped.accessLevel(p),
+      lastUpdated: p.lastUpdated || null,
+      owner: owners.get(String(p.owner_ref)) || null,
+      members: countMembers(p),
+      trashed: includesId(p.trashed, id),
+      archived: scoped._isArchived(p),
+    }))
+  }
+
+  /**
+   * Every project with owner, members, size and activity, for the admin
+   * page. Sizes: current documents and files ("size") and everything the
+   * history keeps, older versions included ("storedBytes").
+   */
+  async listAllProjects() {
+    const projects = await this.db
+      .collection('projects')
+      .find(
+        {},
+        {
+          projection: {
+            ...PROJECT_LIST_PROJECTION,
+            lastUpdatedBy: 1,
+            lastOpened: 1,
+            rootFolder: 1,
+            'overleaf.history.id': 1,
+            publicAccesLevel: 1,
+          },
+        }
+      )
+      .toArray()
+    const [docSizes, blobs, owners] = await Promise.all([
+      this.db
+        .collection('docs')
+        .aggregate([
+          { $match: { deleted: { $ne: true } } },
+          {
+            $group: {
+              _id: '$project_id',
+              bytes: {
+                $sum: {
+                  $reduce: {
+                    input: { $ifNull: ['$lines', []] },
+                    initialValue: 0,
+                    in: { $add: ['$$value', { $strLenBytes: { $toString: '$$this' } }, 1] },
+                  },
+                },
+              },
+            },
+          },
+        ])
+        .toArray(),
+      this.db
+        .collection('projectHistoryBlobs')
+        .aggregate([
+          { $project: { list: { $objectToArray: { $ifNull: ['$blobs', {}] } } } },
+          { $unwind: '$list' },
+          { $unwind: '$list.v' },
+          { $project: { h: '$list.v.h', b: '$list.v.b' } },
+        ])
+        .toArray(),
+      this.getUsersById(projects.flatMap(p => [p.owner_ref, p.lastUpdatedBy])),
+    ])
+    const docBytes = new Map(docSizes.map(d => [String(d._id), d.bytes]))
+    // Blob sizes per history id and hash, and totals per history id
+    const blobSize = new Map()
+    const storedBytes = new Map()
+    for (const blob of blobs) {
+      const historyId = String(blob._id)
+      const hash = Buffer.from(blob.h.buffer ?? blob.h).toString('hex')
+      blobSize.set(`${historyId}:${hash}`, blob.b || 0)
+      storedBytes.set(historyId, (storedBytes.get(historyId) || 0) + (blob.b || 0))
+    }
+    return projects.map(p => {
+      const entries = this.tree(p)
+      const historyId = String(p.overleaf?.history?.id ?? '')
+      const files = entries.filter(e => e.type === 'file')
+      const fileBytes = files.reduce((sum, f) => sum + (blobSize.get(`${historyId}:${f.hash}`) || 0), 0)
+      const ownerTrashed = includesId(p.trashed, p.owner_ref)
+      const ownerArchived = Array.isArray(p.archived) ? includesId(p.archived, p.owner_ref) : p.archived === true
+      return {
+        id: p._id.toString(),
+        name: p.name,
+        owner: owners.get(String(p.owner_ref)) || null,
+        ownerId: p.owner_ref ? String(p.owner_ref) : null,
+        members: countMembers(p),
+        linkSharing: p.publicAccesLevel === 'tokenBased',
+        docs: entries.filter(e => e.type === 'doc').length,
+        files: files.length,
+        size: (docBytes.get(p._id.toString()) || 0) + fileBytes,
+        storedBytes: storedBytes.get(historyId) || 0,
+        created: p._id.getTimestamp(),
+        lastUpdated: p.lastUpdated || null,
+        lastUpdatedBy: owners.get(String(p.lastUpdatedBy)) || null,
+        lastOpened: p.lastOpened || null,
+        state: ownerTrashed ? 'trashed' : ownerArchived ? 'archived' : 'active',
+      }
+    })
+  }
+
+  /** Number of projects that were deleted and can still be restored by Overleaf. */
+  async countDeletedProjects() {
+    return this.db.collection('deletedProjects').countDocuments({ project: { $ne: null } })
+  }
+
+  async setAdmin(userId, isAdmin) {
+    await this.db
+      .collection('users')
+      .updateOne({ _id: toObjectId(userId) }, { $set: { isAdmin: Boolean(isAdmin) } })
+  }
+
+  /**
+   * A link with which the user sets a new password, as Overleaf makes them
+   * in OneTimeTokenHandler (use "password", valid for a week like the ones
+   * from /admin/register). Accounts that never logged in get the
+   * activation page, the others the password reset page.
+   */
+  async createPasswordLink(user, siteUrl) {
+    const token = randomBytes(32).toString('hex')
+    const createdAt = new Date()
+    const expiresAt = new Date(createdAt.getTime() + PASSWORD_LINK_DAYS * 24 * 60 * 60 * 1000)
+    await this.db.collection('tokens').insertOne({
+      use: 'password',
+      token,
+      data: { user_id: user._id.toString(), email: user.email },
+      createdAt,
+      expiresAt,
+    })
+    const url = neverLoggedIn(user)
+      ? `${siteUrl}/user/activate?token=${token}&user_id=${user._id}`
+      : `${siteUrl}/user/password/set?passwordResetToken=${token}&email=${encodeURIComponent(user.email)}`
+    return { url, expiresAt }
+  }
+
+  /** Unused, unexpired password links per user id (as string). */
+  async openPasswordLinks(userIds) {
+    const rows = await this.db
+      .collection('tokens')
+      .aggregate([
+        {
+          $match: {
+            use: 'password',
+            'data.user_id': { $in: userIds.map(String) },
+            expiresAt: { $gt: new Date() },
+            usedAt: { $exists: false },
+          },
+        },
+        { $group: { _id: '$data.user_id', count: { $sum: 1 }, expiresAt: { $max: '$expiresAt' } } },
+      ])
+      .toArray()
+    return new Map(rows.map(r => [r._id, { count: r.count, expiresAt: r.expiresAt }]))
   }
 
   /**

@@ -70,6 +70,12 @@ export class KeyStore {
     return result.deletedCount === 1
   }
 
+  /** Revoke all keys of a user. Returns how many were revoked. */
+  async revokeAll(userId) {
+    const result = await this.keys.deleteMany({ userId })
+    return result.deletedCount
+  }
+
   /** The user id a key belongs to, or null. */
   async verify(key) {
     if (!looksLikeKey(key)) return null

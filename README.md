@@ -199,24 +199,34 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
   Formular-Token).
 - Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
 
-## Alle Nutzer anzeigen (für Admins)
+## Verwaltung für Admins
 
-Overleaf Community Edition hat keine Nutzerliste; `/admin/user` gibt es nur
-in Server Pro. Der MCP-Server bringt deshalb unter
-`https://tex.example.org/mcp/admin/users` eine eigene Seite mit:
+Overleaf Community Edition hat keine Nutzer- und Projektlisten; das gibt es
+nur in Server Pro. Der MCP-Server bringt deshalb unter
+`https://tex.example.org/mcp/admin` eigene Seiten mit:
 
-- alle Konten mit Name, E-Mail, Admin-Kennzeichen und Status („Aktiv“,
-  „E-Mail unbestätigt“ oder „Einladung offen“, wenn ein über
-  `/admin/register` angelegtes Konto noch kein Passwort hat)
-- Registrierung, letzte Aktivität, Anzahl Logins, eigene Projekte und
-  MCP-Schlüssel
-- Suche, Filter, Sortieren per Klick auf die Spaltenköpfe und Export als
-  CSV (`/mcp/admin/users.csv`, Semikolon-getrennt für Excel)
+- **Nutzer** (`/mcp/admin/users`): alle Konten mit Status („Aktiv“ oder
+  „Noch nie angemeldet“), Registrierung, letzter Aktivität, Logins, eigenen
+  Projekten und MCP-Schlüsseln. Suche, Filter, Sortieren, CSV-Export.
+- **Nutzer-Details** (Klick auf einen Namen): eigene und geteilte Projekte,
+  MCP-Schlüssel, offene Links zum Passwortsetzen. Aktionen:
+  - *Link zum Passwortsetzen erzeugen*, eine Woche gültig, wie die Links von
+    „Register new users“. Für Konten, die sich nie angemeldet haben, öffnet er
+    die Aktivierungsseite, sonst die Seite zum Zurücksetzen. Overleaf
+    verschickt ihn nicht; du gibst ihn selbst weiter. Praktisch, wenn kein
+    E-Mail-Versand eingerichtet ist.
+  - *Zum Admin machen* bzw. *Admin-Rechte entziehen* (nicht für dich selbst).
+  - *MCP-Schlüssel widerrufen*, einzeln oder alle.
+- **Projekte** (`/mcp/admin/projects`): alle Projekte mit Besitzer,
+  Mitgliedern, Link-Freigabe, Zahl der Dateien, Größe (aktuell und mit
+  Versionsverlauf), letzter Änderung und letztem Öffnen. Filter für geteilte,
+  lange unveränderte, archivierte und gelöschte Projekte, CSV-Export.
 
-Die Seite ist nur für Konten mit `isAdmin` in Overleaf; alle anderen
-bekommen 403. Die Anmeldung läuft wie bei `/mcp/keys` über die
-Overleaf-Sitzung im Browser. Die Seite liest nur, sie ändert nichts. Admins
-finden auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
+Nur Konten mit `isAdmin` in Overleaf sehen die Seiten; alle anderen bekommen
+403. Die Anmeldung läuft wie bei `/mcp/keys` über die Overleaf-Sitzung im
+Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
+im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
+auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
 `ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
 
 ## Verbinden
