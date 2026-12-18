@@ -18,6 +18,7 @@
     "express": "^5.3.0",
     "mongodb": "^7.10.0",
     "pdfjs-dist": "^5.7.284",
+    "redis": "^5.12.5",
     "zod": "^4.6.7"
   },
   "engines": {

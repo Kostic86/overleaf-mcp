@@ -10,8 +10,12 @@
 //   - filestore            binary file content
 //   - CLSI                 compiling
 //   - CLSI nginx           compile output (PDF, log)
+//   - chat                 the project chat
+//   - Redis                live notices to open editors, as web sends them
 
+import { randomBytes } from 'node:crypto'
 import { MongoClient, ObjectId } from 'mongodb'
+import { createClient as createRedisClient } from 'redis'
 
 export class OverleafError extends Error {}
 
@@ -85,6 +89,8 @@ export class Overleaf {
     this.db = null
     this.userId = null
     this.blobUrlCache = new Map()
+    // Shared by all views from forUser(), which only set their own userId
+    this.shared = { redis: null, redisConnecting: null, eventCount: 0 }
   }
 
   async connect() {
@@ -172,6 +178,7 @@ export class Overleaf {
   }
 
   async close() {
+    await this.shared.redis?.quit().catch(() => {})
     await this.mongo.close()
   }
 
@@ -348,6 +355,113 @@ export class Overleaf {
 
   isTrashed(project) {
     return includesId(project.trashed, this.userId)
+  }
+
+  /**
+   * Whether the user may use the project chat. Overleaf allows it for all
+   * members but not for people who only joined with a read-only link.
+   */
+  canChat(project) {
+    const access = this.accessLevel(project)
+    if (!access) return false
+    if (access !== 'readOnly') return true
+    return includesId(project.readOnly_refs, this.userId)
+  }
+
+  // ---------------------------------------------------------------------
+  // Project chat (chat service) and live notices (Redis)
+  // ---------------------------------------------------------------------
+
+  /** Messages of the project chat, newest first, as the chat service sends them. */
+  async getChatMessages(projectId, { limit = 50, before } = {}) {
+    const url = new URL(`${this.config.chatUrl}/project/${projectId}/messages`)
+    url.searchParams.set('limit', String(limit))
+    if (before) url.searchParams.set('before', String(before))
+    const res = await fetch(url)
+    await checkResponse(res, 'Reading the chat')
+    return await res.json()
+  }
+
+  /**
+   * Post to the project chat as the user and show it in open editors, as
+   * ChatController.sendMessage in Overleaf does. Returns the message and
+   * whether open editors were notified.
+   */
+  async sendChatMessage(projectId, content) {
+    const res = await fetch(`${this.config.chatUrl}/project/${projectId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: this.userId.toString(), content }),
+    })
+    await checkResponse(res, 'Sending the chat message')
+    const message = await res.json()
+    const user = await this.getUser(this.userId)
+    message.user = { id: this.userId.toString() }
+    for (const key of ['first_name', 'last_name', 'email']) {
+      if (user?.[key]) message.user[key] = user[key]
+    }
+    const live = await this.publishEditorEvent(projectId, 'new-chat-message', message)
+    return { message, live }
+  }
+
+  /** Users by id (as string) with name and email, for showing authors. */
+  async getUsersById(ids) {
+    const objectIds = [...new Set(ids.filter(Boolean).map(String))]
+      .filter(id => ObjectId.isValid(id))
+      .map(id => new ObjectId(id))
+    if (!objectIds.length) return new Map()
+    const users = await this.db
+      .collection('users')
+      .find({ _id: { $in: objectIds } }, { projection: { email: 1, first_name: 1, last_name: 1 } })
+      .toArray()
+    return new Map(users.map(u => [u._id.toString(), u]))
+  }
+
+  async _redis() {
+    const shared = this.shared
+    if (shared.redis?.isReady) return shared.redis
+    if (!shared.redisConnecting) {
+      const client = createRedisClient({
+        url: this.config.redisUrl,
+        socket: { connectTimeout: 3000, reconnectStrategy: retries => Math.min(retries * 500, 5000) },
+      })
+      client.on('error', err => console.error('Redis:', err.message))
+      shared.redisConnecting = Promise.race([
+        client.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis connect timeout')), 3000)),
+      ])
+        .then(() => {
+          shared.redis = client
+          return client
+        })
+        .catch(err => {
+          client.destroy?.()
+          throw err
+        })
+        .finally(() => {
+          shared.redisConnecting = null
+        })
+    }
+    return shared.redisConnecting
+  }
+
+  /**
+   * Send an event to everybody who has the project open, the way web's
+   * EditorRealTimeController does. Best effort: returns false on failure.
+   */
+  async publishEditorEvent(roomId, message, ...payload) {
+    try {
+      const redis = await this._redis()
+      const id = `mcp:${randomBytes(4).toString('hex')}-${this.shared.eventCount++}`
+      await redis.publish(
+        'editor-events',
+        JSON.stringify({ room_id: roomId, message, payload, _id: id })
+      )
+      return true
+    } catch (err) {
+      console.error('Could not notify open editors:', err.message)
+      return false
+    }
   }
 
   // ---------------------------------------------------------------------

@@ -593,6 +593,74 @@ export function registerTools(server, overleaf, config) {
   )
 
   server.registerTool(
+    'read_chat',
+    {
+      title: 'Read project chat',
+      description:
+        'Read the chat of a project in Overleaf (the chat panel in the editor), newest last. ' +
+        'Collaborators may leave notes or requests there.',
+      inputSchema: {
+        project: projectArg,
+        limit: z.number().int().min(1).max(200).optional().describe('Number of messages, default 30'),
+        before: z
+          .number()
+          .int()
+          .optional()
+          .describe('Only messages before this timestamp (ms), to page back to older messages'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, limit = 30, before }) => {
+      const project = await overleaf.getProject(ref)
+      if (!overleaf.canChat(project)) {
+        throw new OverleafError('You cannot use the chat of this project (joined with a read-only link)')
+      }
+      const messages = await overleaf.getChatMessages(project._id.toString(), { limit, before })
+      if (!messages.length) return text(before ? 'No older messages' : 'The chat is empty')
+      const users = await overleaf.getUsersById(messages.map(m => m.user_id))
+      const lines = messages
+        .slice()
+        .reverse()
+        .map(m => {
+          const u = users.get(String(m.user_id))
+          const name = u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email : 'deleted user'
+          const at = new Date(m.timestamp).toISOString().replace('T', ' ').slice(0, 16)
+          return `[${at} UTC] ${name}${u?.email ? ` <${u.email}>` : ''}: ${m.content}`
+        })
+      const oldest = messages[messages.length - 1].timestamp
+      const more = messages.length === limit ? `\n\n(Older messages: call again with before=${oldest})` : ''
+      return text(`Chat of "${project.name}":\n\n${lines.join('\n')}${more}`)
+    })
+  )
+
+  server.registerTool(
+    'post_chat_message',
+    {
+      title: 'Post to project chat',
+      description:
+        'Post a message to the chat of a project in Overleaf, for example review notes for the authors ' +
+        'with file and line references, instead of changing the text yourself. The message appears ' +
+        'under the name of the account this server works for, so say that it was written by an AI ' +
+        'assistant. People who have the project open see it right away.',
+      inputSchema: {
+        project: projectArg,
+        content: z.string().min(1).max(10000).describe('The message, plain text'),
+      },
+    },
+    handle(async ({ project: ref, content }) => {
+      const project = await overleaf.getProject(ref)
+      if (!overleaf.canChat(project)) {
+        throw new OverleafError('You cannot use the chat of this project (joined with a read-only link)')
+      }
+      const { live } = await overleaf.sendChatMessage(project._id.toString(), content)
+      return text(
+        `Posted to the chat of "${project.name}".` +
+          (live ? '' : ' Open editors could not be notified; people see it after reloading.')
+      )
+    })
+  )
+
+  server.registerTool(
     'get_compile_log',
     {
       title: 'Get compile log',

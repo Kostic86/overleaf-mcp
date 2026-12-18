@@ -32,6 +32,8 @@ Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
 | `set_main_document` | Hauptdokument festlegen |
 | `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
 | `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
+| `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
+| `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
@@ -55,6 +57,7 @@ Overleaf selbst verändert wird.
 | Neue Projekte, ZIP-Export | interne Web-API |
 | Papierkorb | direkt in Mongo, wie Overleaf selbst (Liste `trashed` am Projekt) |
 | Kompilieren | Compile-Dienst (CLSI), Ausgabe über dessen internen Nginx |
+| Projekt-Chat | Chat-Dienst; neue Nachrichten meldet der Server wie Overleaf selbst über Redis an offene Editoren |
 
 Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
 erzeugt es bei jedem Neuerstellen des Containers neu, außer es ist
@@ -268,6 +271,11 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Neustart muss erneut kompiliert werden.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
+- **Kommentare und Änderungsverfolgung:** Die Review-Funktion von Overleaf
+  (Kommentare am Text, „Track changes“) gehört zu Server Pro; in der
+  Community Edition blendet der Editor sie aus. Der Server bietet deshalb
+  keine Kommentare an, sondern den Projekt-Chat: Ein Assistent kann dort
+  Anmerkungen mit Datei und Zeile hinterlassen, statt selbst zu ändern.
 - **Upgrades:** Der Server nutzt interne Schnittstellen von Overleaf. Nach
   einem Upgrade den Smoke-Test ausführen.
 
