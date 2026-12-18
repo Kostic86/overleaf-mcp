@@ -20,7 +20,7 @@ const LINK_LIFETIME_SECONDS = 60 * 60
 // Last compile per project, kept in memory for get_compile_log and links
 const lastCompiles = new Map()
 
-function text(value) {
+export function text(value) {
   return {
     content: [
       {
@@ -40,7 +40,7 @@ function errorResult(err) {
 }
 
 /** Wrap a handler so errors become MCP error results. */
-function handle(fn) {
+export function handle(fn) {
   return async args => {
     try {
       return await fn(args)
@@ -144,10 +144,10 @@ async function getPdfBuffer(overleaf, project, { compileFirst = false } = {}) {
 // Tools
 // -----------------------------------------------------------------------
 
-const projectArg = z
+export const projectArg = z
   .string()
   .describe('Project id (24 hex characters) or exact project name')
-const pathArg = z
+export const pathArg = z
   .string()
   .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
 

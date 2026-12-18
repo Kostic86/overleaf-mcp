@@ -815,7 +815,8 @@ export class Overleaf {
   // Compiling (CLSI)
   // ---------------------------------------------------------------------
 
-  async compile(project, { rootPath, compiler, draft = false } = {}) {
+  /** The compile request for the CLSI with the project's current content. */
+  async buildCompileRequest(project, { rootPath, compiler, draft = false } = {}) {
     const projectId = project._id.toString()
     const entries = this.tree(project)
     const resources = []
@@ -864,6 +865,12 @@ export class Overleaf {
         resources,
       },
     }
+    return { request, rootResourcePath, usedCompiler }
+  }
+
+  async compile(project, options = {}) {
+    const projectId = project._id.toString()
+    const { request, rootResourcePath, usedCompiler } = await this.buildCompileRequest(project, options)
 
     const res = await fetch(`${this.config.clsiUrl}/project/${projectId}/compile`, {
       method: 'POST',
@@ -892,6 +899,149 @@ export class Overleaf {
       outputFiles,
       logText,
     }
+  }
+
+  /**
+   * Count words with texcount, as Overleaf's word count does, on the
+   * current content (sent along like a compile, without compiling).
+   */
+  async wordCount(project, file) {
+    const projectId = project._id.toString()
+    const { request, rootResourcePath } = await this.buildCompileRequest(project, { rootPath: file })
+    const url = new URL(`${this.config.clsiUrl}/project/${projectId}/wordcount`)
+    url.searchParams.set('file', rootResourcePath)
+    if (project.imageName) url.searchParams.set('image', project.imageName)
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(120 * 1000),
+    })
+    if (res.status === 423) throw new OverleafError('A compile is running; try again in a moment')
+    await checkResponse(res, 'Counting words')
+    const { texcount } = await res.json()
+    return { file: rootResourcePath, ...texcount }
+  }
+
+  // ---------------------------------------------------------------------
+  // History (project-history service)
+  // ---------------------------------------------------------------------
+
+  _historyUrl(projectId, path = '') {
+    return `${this.config.projectHistoryUrl}/project/${projectId}${path}`
+  }
+
+  /** Process queued changes so the history includes the latest edits. */
+  async flushHistory(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/flush'), { method: 'POST' })
+    await checkResponse(res, 'Updating the history')
+  }
+
+  /** Groups of changes, newest first: { updates, nextBeforeTimestamp }. */
+  async getHistoryUpdates(projectId, { before, minCount = 20 } = {}) {
+    const url = new URL(this._historyUrl(projectId, '/updates'))
+    url.searchParams.set('min_count', String(minCount))
+    if (before) url.searchParams.set('before', String(before))
+    const res = await fetch(url)
+    await checkResponse(res, 'Reading the history')
+    return await res.json()
+  }
+
+  async getHistoryLabels(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/labels'))
+    await checkResponse(res, 'Reading the labels')
+    return await res.json()
+  }
+
+  async getCurrentVersion(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/version'))
+    await checkResponse(res, 'Reading the version')
+    return (await res.json()).version
+  }
+
+  /** Name a version, like "Label this version" in Overleaf's history. */
+  async createLabel(projectId, version, comment) {
+    const res = await fetch(this._historyUrl(projectId, '/labels'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        version,
+        comment,
+        user_id: this.userId.toString(),
+        created_at: new Date().toISOString(),
+        validate_exists: true,
+      }),
+    })
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Creating the label')
+    return await res.json()
+  }
+
+  /**
+   * A file as it was at a version: { type: 'text', content },
+   * { type: 'binary', buffer } or null if it did not exist then.
+   */
+  async getFileAtVersion(project, version, path) {
+    const projectId = project._id.toString()
+    const res = await fetch(this._historyUrl(projectId, `/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    const snapshot = await res.json()
+    const file = snapshot.files?.[normalisePath(path)]
+    if (!file) return null
+    if (typeof file.data?.content === 'string') return { type: 'text', content: file.data.content }
+    if (file.data?.hash) {
+      const historyId = project.overleaf?.history?.id ?? projectId
+      const blob = await fetch(`${this.config.projectHistoryUrl}/project/${historyId}/blob/${file.data.hash}`)
+      await checkResponse(blob, `Reading ${path} at version ${version}`)
+      const buffer = Buffer.from(await blob.arrayBuffer())
+      return { type: 'binary', buffer }
+    }
+    return null
+  }
+
+  /** Paths that existed at a version. */
+  async getPathsAtVersion(projectId, version) {
+    const res = await fetch(this._historyUrl(projectId, `/paths/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    return (await res.json()).paths
+  }
+
+  // ---------------------------------------------------------------------
+  // Projects: rename, file moves
+  // ---------------------------------------------------------------------
+
+  /** Rename a project as ProjectDetailsHandler.renameProject does. */
+  async renameProject(project, newName) {
+    const name = String(newName).replace(/[\u0000-\u001f\u007f]/g, '').trim()
+    if (!name) throw new OverleafError('The project name cannot be blank')
+    if (name.length > 150) throw new OverleafError('The project name is too long (at most 150 characters)')
+    if (/[\\/]/.test(name)) throw new OverleafError('The project name cannot contain / or \\')
+    await this.db
+      .collection('projects')
+      .updateOne({ _id: project._id }, { $set: { name, lastUpdated: new Date(), lastUpdatedBy: toObjectId(this.userId) } })
+    await this.publishEditorEvent(project._id.toString(), 'projectNameUpdated', name)
+    return name
+  }
+
+  /** Copy compiler, TeX Live image and spell check language to another project. */
+  async copyProjectSettings(project, targetId) {
+    const set = {}
+    for (const key of ['compiler', 'imageName', 'spellCheckLanguage']) {
+      if (project[key]) set[key] = project[key]
+    }
+    if (Object.keys(set).length) {
+      await this.db.collection('projects').updateOne({ _id: toObjectId(targetId) }, { $set: set })
+    }
+  }
+
+  /** Content of a doc or file entry, for copying. */
+  async readEntry(project, entry) {
+    if (entry.type === 'doc') {
+      return Buffer.from(await this.getDocText(project._id.toString(), entry.id), 'utf8')
+    }
+    return this.getFileBuffer(project, entry)
   }
 
   async fetchOutput(urlPath, as = 'response') {

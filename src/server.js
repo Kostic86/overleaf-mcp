@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
 import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
+import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
@@ -37,7 +38,9 @@ function createServer(user) {
     { name: 'overleaf', version: '0.1.0' },
     { instructions: instructions(user.email) }
   )
-  registerTools(server, overleaf.forUser(user._id), config)
+  const scoped = overleaf.forUser(user._id)
+  registerTools(server, scoped, config)
+  registerMoreTools(server, scoped)
   return server
 }
 

@@ -34,6 +34,16 @@ Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
 | `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
 | `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
 | `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
+| `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
+| `read_file_version` | Datei so lesen, wie sie bei einer Version war |
+| `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
+| `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
+| `label_version` | Version benennen, z. B. vor größeren Änderungen |
+| `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
+| `move_file` | Datei oder Ordner verschieben bzw. umbenennen |
+| `rename_project` | Projekt umbenennen (nur Besitzer) |
+| `copy_project` | Projekt mit allen Dateien kopieren |
+| `add_reference` | BibTeX-Einträge zu DOIs (auch arXiv) holen und in die `.bib`-Datei schreiben |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
@@ -57,6 +67,8 @@ Overleaf selbst verändert wird.
 | Neue Projekte, ZIP-Export | interne Web-API |
 | Papierkorb | direkt in Mongo, wie Overleaf selbst (Liste `trashed` am Projekt) |
 | Kompilieren | Compile-Dienst (CLSI), Ausgabe über dessen internen Nginx |
+| Versionsverlauf | Project-History-Dienst (lesen, Versionen benennen) |
+| Wortzählung | Compile-Dienst (texcount), mit dem aktuellen Inhalt |
 | Projekt-Chat | Chat-Dienst; neue Nachrichten meldet der Server wie Overleaf selbst über Redis an offene Editoren |
 
 Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
@@ -286,6 +298,12 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Community Edition blendet der Editor sie aus. Der Server bietet deshalb
   keine Kommentare an, sondern den Projekt-Chat: Ein Assistent kann dort
   Anmerkungen mit Datei und Zeile hinterlassen, statt selbst zu ändern.
+- **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
+  `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
+  Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
+  alten. Der Verlauf der alten Datei bleibt unter dem alten Namen erhalten.
+- **DOIs:** `add_reference` fragt `https://doi.org` (und darüber Crossref,
+  DataCite usw.). Der Server braucht dafür Internetzugang.
 - **Upgrades:** Der Server nutzt interne Schnittstellen von Overleaf. Nach
   einem Upgrade den Smoke-Test ausführen.
 

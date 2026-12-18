@@ -57,6 +57,7 @@ export function loadConfig() {
     clsiOutputUrl: trimSlash(
       process.env.CLSI_OUTPUT_URL || 'http://127.0.0.1:8080'
     ),
+    projectHistoryUrl: trimSlash(process.env.PROJECT_HISTORY_URL || 'http://127.0.0.1:3054'),
     chatUrl: trimSlash(process.env.CHAT_URL || 'http://127.0.0.1:3010'),
     // Redis of the Overleaf Toolkit, for live notices to open editors. With
     // a password: redis://:PASSWORD@redis:6379
