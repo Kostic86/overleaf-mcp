@@ -31,6 +31,7 @@ Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
 | `restore_project` | Projekt aus dem Papierkorb zurückholen |
 | `set_main_document` | Hauptdokument festlegen |
 | `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
+| `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 

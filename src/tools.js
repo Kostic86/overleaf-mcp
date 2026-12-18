@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { OverleafError, normalisePath } from './overleaf.js'
 import { summariseLog } from './latexlog.js'
+import { MAX_PAGES_PER_CALL, PageSpecError, openPdf, parsePages, renderPage } from './pdfrender.js'
 
 const IMAGE_TYPES = {
   png: 'image/png',
@@ -93,6 +94,50 @@ export function verifyDownloadLink(config, projectId, kind, { user, expires, sig
 
 export function getLastCompile(projectId) {
   return lastCompiles.get(projectId) || null
+}
+
+/** Compile and remember the result for get_compile_log, view_pdf and links. */
+async function compileAndRemember(overleaf, project, options) {
+  const result = await overleaf.compile(project, options)
+  const pdf = result.outputFiles.find(f => f.path === 'output.pdf')
+  lastCompiles.set(project._id.toString(), {
+    at: new Date().toISOString(),
+    status: result.status,
+    logText: result.logText,
+    pdfUrlPath: pdf?.urlPath || null,
+  })
+  return { result, pdf }
+}
+
+/**
+ * The PDF of the last compile through this server, compiling first when
+ * asked to, when there is none yet, or when the compile service has
+ * already removed the output.
+ */
+async function getPdfBuffer(overleaf, project, { compileFirst = false } = {}) {
+  const projectId = project._id.toString()
+  let compiled = false
+  if (compileFirst || !getLastCompile(projectId)?.pdfUrlPath) {
+    await compileAndRemember(overleaf, project, {})
+    compiled = true
+  }
+  const fetchPdf = async () => {
+    const last = getLastCompile(projectId)
+    if (!last?.pdfUrlPath) {
+      throw new OverleafError(
+        `The compile produced no PDF (status ${last?.status}). Run compile to see the errors.`
+      )
+    }
+    const res = await overleaf.fetchOutput(last.pdfUrlPath)
+    return Buffer.from(await res.arrayBuffer())
+  }
+  try {
+    return { buffer: await fetchPdf(), compiled }
+  } catch (err) {
+    if (compiled || err instanceof OverleafError && /produced no PDF/.test(err.message)) throw err
+    await compileAndRemember(overleaf, project, {})
+    return { buffer: await fetchPdf(), compiled: true }
+  }
 }
 
 // -----------------------------------------------------------------------
@@ -464,13 +509,10 @@ export function registerTools(server, overleaf, config) {
     handle(async ({ project: ref, root_file, compiler, draft }) => {
       const project = await overleaf.getProject(ref)
       const projectId = project._id.toString()
-      const result = await overleaf.compile(project, { rootPath: root_file, compiler, draft })
-      const pdf = result.outputFiles.find(f => f.path === 'output.pdf')
-      lastCompiles.set(projectId, {
-        at: new Date().toISOString(),
-        status: result.status,
-        logText: result.logText,
-        pdfUrlPath: pdf?.urlPath || null,
+      const { result, pdf } = await compileAndRemember(overleaf, project, {
+        rootPath: root_file,
+        compiler,
+        draft,
       })
       const summary = summariseLog(result.logText)
       return text({
@@ -485,6 +527,68 @@ export function registerTools(server, overleaf, config) {
             ? result.logText.split('\n').slice(-40).join('\n')
             : undefined,
       })
+    })
+  )
+
+  server.registerTool(
+    'view_pdf',
+    {
+      title: 'View PDF pages',
+      description:
+        'Look at pages of the compiled PDF as images, to check the layout: tables or figures that ' +
+        'run over the margin, bad page breaks, how formulas and figures look. Uses the last compile ' +
+        `done through this server and compiles first if there is none. At most ${MAX_PAGES_PER_CALL} pages per call.`,
+      inputSchema: {
+        project: projectArg,
+        pages: z
+          .string()
+          .optional()
+          .describe('Pages to show, e.g. "1", "3-5" or "2,7". Default: 1'),
+        dpi: z
+          .number()
+          .int()
+          .min(40)
+          .max(200)
+          .optional()
+          .describe('Resolution. 100 (default) shows a whole page legibly; up to 200 for small details'),
+        compile: z
+          .boolean()
+          .optional()
+          .describe('Compile first so the PDF reflects the latest changes'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    handle(async ({ project: ref, pages, dpi = 100, compile }) => {
+      const project = await overleaf.getProject(ref)
+      const { buffer, compiled } = await getPdfBuffer(overleaf, project, { compileFirst: compile })
+      const pdf = await openPdf(buffer)
+      try {
+        let numbers
+        try {
+          numbers = parsePages(pages, pdf.numPages)
+        } catch (err) {
+          if (err instanceof PageSpecError) throw new OverleafError(err.message)
+          throw err
+        }
+        const last = getLastCompile(project._id.toString())
+        const content = [
+          {
+            type: 'text',
+            text:
+              `"${project.name}": page(s) ${numbers.join(', ')} of ${pdf.numPages}, ` +
+              `${compiled ? 'compiled just now' : `from the compile of ${last.at}`} ` +
+              `(status ${last.status}).`,
+          },
+        ]
+        for (const number of numbers) {
+          const image = await renderPage(pdf, number, dpi)
+          content.push({ type: 'text', text: `Page ${number}` })
+          content.push({ type: 'image', data: image.data, mimeType: image.mimeType })
+        }
+        return { content }
+      } finally {
+        await pdf.destroy()
+      }
     })
   )
 
