@@ -60,7 +60,7 @@ function formTokenValid(config, userId, given) {
 }
 
 /** Refuse form posts that come from another site. */
-function sameOrigin(req, config) {
+export function sameOrigin(req, config) {
   const site = req.headers['sec-fetch-site']
   if (site && site !== 'same-origin') return false
   const origin = req.headers.origin
@@ -68,7 +68,7 @@ function sameOrigin(req, config) {
   return true
 }
 
-function baseUrl(req, config) {
+export function baseUrl(req, config) {
   if (config.publicUrl) return config.publicUrl
   const proto = req.headers['x-forwarded-proto'] || req.protocol
   return `${proto}://${req.headers.host}`

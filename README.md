@@ -31,6 +31,19 @@ Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
 | `restore_project` | Projekt aus dem Papierkorb zurückholen |
 | `set_main_document` | Hauptdokument festlegen |
 | `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
+| `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
+| `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
+| `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
+| `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
+| `read_file_version` | Datei so lesen, wie sie bei einer Version war |
+| `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
+| `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
+| `label_version` | Version benennen, z. B. vor größeren Änderungen |
+| `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
+| `move_file` | Datei oder Ordner verschieben bzw. umbenennen |
+| `rename_project` | Projekt umbenennen (nur Besitzer) |
+| `copy_project` | Projekt mit allen Dateien kopieren |
+| `add_reference` | BibTeX-Einträge zu DOIs (auch arXiv) holen und in die `.bib`-Datei schreiben |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
@@ -54,6 +67,9 @@ Overleaf selbst verändert wird.
 | Neue Projekte, ZIP-Export | interne Web-API |
 | Papierkorb | direkt in Mongo, wie Overleaf selbst (Liste `trashed` am Projekt) |
 | Kompilieren | Compile-Dienst (CLSI), Ausgabe über dessen internen Nginx |
+| Versionsverlauf | Project-History-Dienst (lesen, Versionen benennen) |
+| Wortzählung | Compile-Dienst (texcount), mit dem aktuellen Inhalt |
+| Projekt-Chat | Chat-Dienst; neue Nachrichten meldet der Server wie Overleaf selbst über Redis an offene Editoren |
 
 Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
 erzeugt es bei jedem Neuerstellen des Containers neu, außer es ist
@@ -104,7 +120,9 @@ Das Skript fragt vor jedem Neustart nach und macht Folgendes:
    Override, bricht es ab und sagt, was von Hand zu ergänzen ist.
 6. Es baut `overleaf-mcp` und startet die Container neu (etwa eine Minute
    Unterbrechung).
-7. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
+7. Mit `--backup-dir /var/backups/overleaf` richtet es tägliche Backups
+   ein (siehe [Backups](#backups)).
+8. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
    Proxy und den Befehl zum Verbinden aus, mit Token.
 
 Das Skript lässt sich gefahrlos erneut ausführen, z. B. nach einem
@@ -195,25 +213,132 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
   Formular-Token).
 - Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
 
-## Alle Nutzer anzeigen (für Admins)
+## Verwaltung für Admins
 
-Overleaf Community Edition hat keine Nutzerliste; `/admin/user` gibt es nur
-in Server Pro. Der MCP-Server bringt deshalb unter
-`https://tex.example.org/mcp/admin/users` eine eigene Seite mit:
+Overleaf Community Edition hat keine Nutzer- und Projektlisten; das gibt es
+nur in Server Pro. Der MCP-Server bringt deshalb unter
+`https://tex.example.org/mcp/admin` eigene Seiten mit:
 
-- alle Konten mit Name, E-Mail, Admin-Kennzeichen und Status („Aktiv“,
-  „E-Mail unbestätigt“ oder „Einladung offen“, wenn ein über
-  `/admin/register` angelegtes Konto noch kein Passwort hat)
-- Registrierung, letzte Aktivität, Anzahl Logins, eigene Projekte und
-  MCP-Schlüssel
-- Suche, Filter, Sortieren per Klick auf die Spaltenköpfe und Export als
-  CSV (`/mcp/admin/users.csv`, Semikolon-getrennt für Excel)
+- **Nutzer** (`/mcp/admin/users`): alle Konten mit Status („Aktiv“ oder
+  „Noch nie angemeldet“), Registrierung, letzter Aktivität, Logins, eigenen
+  Projekten und MCP-Schlüsseln. Suche, Filter, Sortieren, CSV-Export.
+- **Nutzer-Details** (Klick auf einen Namen): eigene und geteilte Projekte,
+  MCP-Schlüssel, offene Links zum Passwortsetzen. Aktionen:
+  - *Link zum Passwortsetzen erzeugen*, eine Woche gültig, wie die Links von
+    „Register new users“. Für Konten, die sich nie angemeldet haben, öffnet er
+    die Aktivierungsseite, sonst die Seite zum Zurücksetzen. Overleaf
+    verschickt ihn nicht; du gibst ihn selbst weiter. Praktisch, wenn kein
+    E-Mail-Versand eingerichtet ist.
+  - *Zum Admin machen* bzw. *Admin-Rechte entziehen* (nicht für dich selbst).
+  - *MCP-Schlüssel widerrufen*, einzeln oder alle.
+- **Projekte** (`/mcp/admin/projects`): alle Projekte mit Besitzer,
+  Mitgliedern, Link-Freigabe, Zahl der Dateien, Größe (aktuell und mit
+  Versionsverlauf), letzter Änderung und letztem Öffnen. Filter für geteilte,
+  lange unveränderte, archivierte und gelöschte Projekte, CSV-Export.
+- **System** (`/mcp/admin/status`): erreichbare Overleaf-Dienste, Versionen
+  (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
+  Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist.
 
-Die Seite ist nur für Konten mit `isAdmin` in Overleaf; alle anderen
-bekommen 403. Die Anmeldung läuft wie bei `/mcp/keys` über die
-Overleaf-Sitzung im Browser. Die Seite liest nur, sie ändert nichts. Admins
-finden auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
+Nur Konten mit `isAdmin` in Overleaf sehen die Seiten; alle anderen bekommen
+403. Die Anmeldung läuft wie bei `/mcp/keys` über die Overleaf-Sitzung im
+Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
+im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
+auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
 `ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
+
+### Statusseite und Selbsttest
+
+Der Selbsttest prüft nur lesend, ob die internen Schnittstellen, die der
+MCP-Server benutzt, noch so antworten wie erwartet: alle Dienste, MongoDB,
+Redis, die Zugangsdaten für die interne Web-API, Docstore, Verlauf, Chat,
+und er kompiliert ein kleines Testdokument (daher die TeX-Live-Version). Er
+läuft eine Minute nach jedem Start, dann alle 6 Stunden, und auf Knopfdruck.
+`SELF_CHECK=false` schaltet die automatischen Läufe ab.
+
+Die Overleaf-Version liest der Server aus `config/version` des Toolkits (das
+Override bindet die Datei ein) und aus der neuesten Datenbank-Migration.
+Ändert sich eins davon, also nach einem Overleaf-Update, steht auf der Seite
+„Overleaf wurde aktualisiert …“, bis ein Selbsttest bestanden ist. Da die
+Container beim Update neu starten, passiert das meist von allein. Gründlicher
+ist danach der vollständige Test, der ein Testprojekt anlegt und bearbeitet:
+
+```bash
+docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
+```
+
+## Backups
+
+`deploy/backup.sh` sichert Overleaf im laufenden Betrieb:
+
+| Datei | Inhalt |
+| --- | --- |
+| `mongo.archive.gz` | die ganze MongoDB: Konten, Projekte, Dokumente, Chat |
+| `redis.rdb` | Redis: gerade offene Dokumente, Warteschlange des Verlaufs |
+| `overleaf-data.tar.gz` | `/var/lib/overleaf/data` ohne Kompilate und Caches: hochgeladene Dateien und Versionsverlauf |
+| `toolkit-config.tar.gz` | `config/` des Toolkits, mit den Secrets |
+
+Vorher schreibt es offene Dokumente aus Redis in die Datenbank. Jeder Lauf
+legt einen Ordner `JJJJ-MM-TT_HHMMSS` an. Behalten werden das neueste Backup
+jedes der letzten 7 Tage und jeder der letzten 4 Wochen (`--keep-daily`,
+`--keep-weekly`). Einrichten, täglich um 03:17 per systemd-Timer:
+
+```bash
+deploy/install.sh /pfad/zum/toolkit --backup-dir /var/backups/overleaf
+```
+
+Das bindet den Ordner außerdem schreibgeschützt in den MCP-Container ein,
+damit die Statusseite das letzte Backup zeigt und warnt, wenn es
+fehlgeschlagen oder älter als 36 Stunden ist. Von Hand:
+
+```bash
+sudo /srv/overleaf-mcp/deploy/backup.sh --dest /var/backups/overleaf --toolkit /pfad/zum/toolkit
+```
+
+```bash
+journalctl -u overleaf-backup
+```
+
+Der Backup-Ordner enthält alle Daten und Secrets und ist nur für root lesbar.
+Er liegt auf demselben Server: Gegen den Verlust des Servers hilft nur eine
+Kopie woanders, z. B. mit `restic` oder `rsync` auf einen anderen Rechner.
+
+### Wiederherstellen
+
+Im Toolkit-Ordner, mit `B=/var/backups/overleaf/<ordner>`. Die Pfade
+`data/overleaf` und `data/redis` sind die Vorgaben aus `config/overleaf.rc`
+(`OVERLEAF_DATA_PATH`, `REDIS_DATA_PATH`; ältere Installationen:
+`data/sharelatex`).
+
+```bash
+cd $B && sha256sum -c SHA256SUMS && cd -
+```
+
+```bash
+bin/stop
+```
+
+```bash
+tar -xzf $B/overleaf-data.tar.gz -C data/overleaf
+```
+
+```bash
+cp $B/redis.rdb data/redis/dump.rdb
+```
+
+```bash
+bin/docker-compose up -d mongo
+```
+
+```bash
+docker exec -i mongo mongorestore --drop --archive --gzip < $B/mongo.archive.gz
+```
+
+```bash
+bin/up -d
+```
+
+`toolkit-config.tar.gz` braucht es nur auf einem neuen Server: vor dem
+ersten Start nach `config/` entpacken, damit die Secrets dieselben sind.
 
 ## Verbinden
 
@@ -267,6 +392,17 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Neustart muss erneut kompiliert werden.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
+- **Kommentare und Änderungsverfolgung:** Die Review-Funktion von Overleaf
+  (Kommentare am Text, „Track changes“) gehört zu Server Pro; in der
+  Community Edition blendet der Editor sie aus. Der Server bietet deshalb
+  keine Kommentare an, sondern den Projekt-Chat: Ein Assistent kann dort
+  Anmerkungen mit Datei und Zeile hinterlassen, statt selbst zu ändern.
+- **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
+  `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
+  Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
+  alten. Der Verlauf der alten Datei bleibt unter dem alten Namen erhalten.
+- **DOIs:** `add_reference` fragt `https://doi.org` (und darüber Crossref,
+  DataCite usw.). Der Server braucht dafür Internetzugang.
 - **Upgrades:** Der Server nutzt interne Schnittstellen von Overleaf. Nach
   einem Upgrade den Smoke-Test ausführen.
 

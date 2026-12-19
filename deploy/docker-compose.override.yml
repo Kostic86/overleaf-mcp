@@ -26,3 +26,8 @@ services:
       - sharelatex
     env_file:
       - ../config/overleaf-mcp.env
+    volumes:
+      # Overleaf version for the status page /mcp/admin/status
+      - ../config/version:/etc/overleaf-version:ro
+      # deploy/install.sh --backup-dir adds the backup folder here, read-only:
+      # - /var/backups/overleaf:/backups:ro

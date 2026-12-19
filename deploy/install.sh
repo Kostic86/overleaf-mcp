@@ -8,6 +8,9 @@
 #   --email EMAIL         Overleaf account whose projects the server works with
 #   --public-url URL      Address under which /mcp will be reachable (no /mcp)
 #   --token-in-path       Also accept the token in the URL (needed for claude.ai)
+#   --backup-dir DIR      Back up Overleaf daily into DIR (deploy/backup.sh, systemd
+#                         timer) and show the backups on /mcp/admin/status
+#   --backup-time HH:MM   Time of the daily backup (default 03:17)
 #   --yes                 Do not ask for confirmation
 #
 # What it does (each step is skipped if already done):
@@ -18,7 +21,8 @@
 #      menu entry "Claude & ChatGPT" that leads to /mcp/keys
 #   5. Writes config/overleaf-mcp.env and config/docker-compose.override.yml
 #   6. Rebuilds overleaf-mcp and recreates the containers (short downtime)
-#   7. Checks the server and prints the reverse proxy and client settings
+#   7. With --backup-dir: installs the daily backup
+#   8. Checks the server and prints the reverse proxy and client settings
 
 set -euo pipefail
 
@@ -28,14 +32,18 @@ EMAIL=""
 PUBLIC_URL=""
 TOKEN_IN_PATH=false
 ASSUME_YES=false
+BACKUP_DIR=""
+BACKUP_TIME="03:17"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --email) EMAIL="$2"; shift 2 ;;
     --public-url) PUBLIC_URL="${2%/}"; shift 2 ;;
     --token-in-path) TOKEN_IN_PATH=true; shift ;;
+    --backup-dir) BACKUP_DIR="${2%/}"; shift 2 ;;
+    --backup-time) BACKUP_TIME="$2"; shift 2 ;;
     --yes) ASSUME_YES=true; shift ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; exit 1 ;;
     *) TOOLKIT="$1"; shift ;;
   esac
@@ -196,6 +204,14 @@ if [[ -f "$EXISTING_ENV" && "$(get_var "$EXISTING_ENV" ALLOW_TOKEN_IN_PATH)" == 
 fi
 USER_KEYS=$(get_var "$EXISTING_ENV" USER_KEYS)
 USER_KEYS=${USER_KEYS:-true}
+# Keep the backup folder of an earlier run
+[[ -z "$BACKUP_DIR" ]] && BACKUP_DIR=$(get_var "$EXISTING_ENV" BACKUP_HOST_DIR)
+if [[ -n "$BACKUP_DIR" ]]; then
+  [[ "$BACKUP_DIR" == /* ]] || fail "--backup-dir needs an absolute path"
+  [[ "$BACKUP_TIME" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || fail "--backup-time needs HH:MM"
+  mkdir -p "$BACKUP_DIR"
+  chmod 711 "$BACKUP_DIR"
+fi
 umask 077
 cat > "$EXISTING_ENV" <<EOF
 # Written by overleaf-mcp/deploy/install.sh; see deploy/overleaf-mcp.env.example
@@ -208,6 +224,7 @@ ALLOW_TOKEN_IN_PATH=$TOKEN_IN_PATH
 MONGO_URL=$MONGO_URL
 USER_KEYS=$USER_KEYS
 EOF
+[[ -n "$BACKUP_DIR" ]] && echo "BACKUP_HOST_DIR=$BACKUP_DIR" >> "$EXISTING_ENV"
 umask 022
 echo "Wrote $EXISTING_ENV"
 
@@ -215,6 +232,8 @@ OVERRIDE="$CONFIG/docker-compose.override.yml"
 OURS_MARKER="# Overleaf Toolkit override that adds the MCP server as a sidecar."
 if [[ ! -f "$OVERRIDE" ]] || [[ "$(head -n 1 "$OVERRIDE")" == "$OURS_MARKER" ]]; then
   sed "s#\.\./\.\./overleaf-mcp#$REPO_DIR#" "$REPO_DIR/deploy/docker-compose.override.yml" > "$OVERRIDE"
+  # The volumes list of overleaf-mcp ends the file
+  [[ -n "$BACKUP_DIR" ]] && echo "      - $BACKUP_DIR:/backups:ro" >> "$OVERRIDE"
   echo "Wrote $OVERRIDE (build from $REPO_DIR)"
 elif grep -q "overleaf-mcp:" "$OVERRIDE"; then
   echo "Keeping your own $OVERRIDE, which already has overleaf-mcp."
@@ -233,7 +252,52 @@ confirm "Continue?" || fail "Stopped before restarting. Run the script again to 
 (cd "$TOOLKIT" && bin/docker-compose build overleaf-mcp && bin/up -d)
 
 # ---------------------------------------------------------------------------
-say "7. Checking"
+say "7. Daily backup"
+# ---------------------------------------------------------------------------
+if [[ -z "$BACKUP_DIR" ]]; then
+  echo "Skipped (no --backup-dir)."
+elif command -v systemctl >/dev/null && [[ -d /etc/systemd/system && -w /etc/systemd/system ]]; then
+  cat > /etc/systemd/system/overleaf-backup.service <<UNIT
+[Unit]
+Description=Overleaf backup (overleaf-mcp deploy/backup.sh)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$REPO_DIR/deploy/backup.sh --dest $BACKUP_DIR --toolkit $TOOLKIT
+Nice=10
+IOSchedulingClass=idle
+UNIT
+  cat > /etc/systemd/system/overleaf-backup.timer <<UNIT
+[Unit]
+Description=Daily Overleaf backup
+
+[Timer]
+OnCalendar=*-*-* $BACKUP_TIME
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now overleaf-backup.timer
+  echo "Daily backup at $BACKUP_TIME into $BACKUP_DIR (systemd timer overleaf-backup.timer)."
+  if [[ ! -f "$BACKUP_DIR/status.json" ]] && confirm "Make the first backup now?"; then
+    if systemctl start overleaf-backup.service; then
+      echo "First backup done."
+    else
+      echo "Backup failed, see: journalctl -u overleaf-backup"
+    fi
+  fi
+else
+  echo "No systemd here. Add this line to root's crontab (crontab -e):"
+  echo "    ${BACKUP_TIME#*:} ${BACKUP_TIME%:*} * * * $REPO_DIR/deploy/backup.sh --dest $BACKUP_DIR --toolkit $TOOLKIT >> /var/log/overleaf-backup.log 2>&1"
+fi
+
+# ---------------------------------------------------------------------------
+say "8. Checking"
 # ---------------------------------------------------------------------------
 ok=false
 for _ in $(seq 1 60); do

@@ -8,9 +8,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
 import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
+import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
+import { statusRoutes } from './statusPage.js'
+import { StatusService } from './status.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -37,7 +40,9 @@ function createServer(user) {
     { name: 'overleaf', version: '0.1.0' },
     { instructions: instructions(user.email) }
   )
-  registerTools(server, overleaf.forUser(user._id), config)
+  const scoped = overleaf.forUser(user._id)
+  registerTools(server, scoped, config)
+  registerMoreTools(server, scoped)
   return server
 }
 
@@ -167,8 +172,11 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
 if (config.userKeys) {
   app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, serverTokenInfo }))
 }
+const status = new StatusService(config, overleaf)
 if (config.adminPage) {
-  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore }))
+  const extraRoutes = [statusRoutes({ config, status })]
+  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, extraRoutes }))
+  if (config.selfCheck) status.startBackground()
 }
 
 app.post('/mcp', requireToken, handleMcp)
@@ -189,6 +197,7 @@ const httpServer = app.listen(config.port, config.host, () => {
 
 async function shutdown() {
   httpServer.close()
+  status.stop()
   await overleaf.close()
   process.exit(0)
 }

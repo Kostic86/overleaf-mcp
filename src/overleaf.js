@@ -10,8 +10,12 @@
 //   - filestore            binary file content
 //   - CLSI                 compiling
 //   - CLSI nginx           compile output (PDF, log)
+//   - chat                 the project chat
+//   - Redis                live notices to open editors, as web sends them
 
+import { randomBytes } from 'node:crypto'
 import { MongoClient, ObjectId } from 'mongodb'
+import { createClient as createRedisClient } from 'redis'
 
 export class OverleafError extends Error {}
 
@@ -25,6 +29,24 @@ const ACCESS_FIELDS = [
 ]
 
 const WRITE_LEVELS = new Set(['owner', 'readAndWrite'])
+
+// Password links made on the admin page are valid this long, like the ones
+// Overleaf sends from /admin/register
+const PASSWORD_LINK_DAYS = 7
+
+export function neverLoggedIn(user) {
+  return !user.lastLoggedIn && !user.loginCount
+}
+
+/** Number of people with access to a project, the owner included. */
+function countMembers(project) {
+  const ids = new Set()
+  for (const [field] of ACCESS_FIELDS) {
+    const value = project[field]
+    for (const id of Array.isArray(value) ? value : value ? [value] : []) ids.add(String(id))
+  }
+  return ids.size
+}
 
 const VALID_COMPILERS = ['pdflatex', 'latex', 'xelatex', 'lualatex']
 
@@ -85,6 +107,8 @@ export class Overleaf {
     this.db = null
     this.userId = null
     this.blobUrlCache = new Map()
+    // Shared by all views from forUser(), which only set their own userId
+    this.shared = { redis: null, redisConnecting: null, eventCount: 0 }
   }
 
   async connect() {
@@ -115,10 +139,9 @@ export class Overleaf {
 
   /**
    * Every Overleaf account with the number of projects it owns, newest first.
-   * For the admin page; never returns password hashes, only whether one is set.
+   * For the admin page.
    */
   async listAllUsers() {
-    const isSet = field => ({ $not: [{ $in: [{ $type: field }, ['missing', 'null']] }] })
     const [users, owners] = await Promise.all([
       this.db
         .collection('users')
@@ -133,20 +156,6 @@ export class Overleaf {
               lastLoggedIn: 1,
               lastActive: 1,
               loginCount: 1,
-              // Accounts made on /admin/register have no password until the
-              // person follows the link in the invitation
-              hasPassword: isSet('$hashedPassword'),
-              confirmed: {
-                $anyElementTrue: [
-                  {
-                    $map: {
-                      input: { $ifNull: ['$emails', []] },
-                      as: 'e',
-                      in: { $and: [{ $eq: ['$$e.email', '$email'] }, isSet('$$e.confirmedAt')] },
-                    },
-                  },
-                ],
-              },
             },
           },
           { $sort: { signUpDate: -1, _id: -1 } },
@@ -161,6 +170,199 @@ export class Overleaf {
     return users.map(u => ({ ...u, projectCount: projectCounts.get(u._id.toString()) || 0 }))
   }
 
+  // ---------------------------------------------------------------------
+  // Administration (only used by the admin pages)
+  // ---------------------------------------------------------------------
+
+  /** One account with the fields the admin page shows, or null. */
+  async getUserDetails(userId) {
+    if (!ObjectId.isValid(String(userId))) return null
+    return this.db.collection('users').findOne(
+      { _id: new ObjectId(String(userId)) },
+      {
+        projection: {
+          email: 1,
+          emails: 1,
+          first_name: 1,
+          last_name: 1,
+          isAdmin: 1,
+          signUpDate: 1,
+          lastLoggedIn: 1,
+          lastActive: 1,
+          loginCount: 1,
+          lastLoginIp: 1,
+        },
+      }
+    )
+  }
+
+  /** Projects the user owns or is a member of, with the user's access. */
+  async listProjectsOfUser(userId) {
+    const id = toObjectId(userId)
+    const scoped = this.forUser(id)
+    const or = ACCESS_FIELDS.map(([field]) => ({ [field]: id }))
+    const projects = await this.db
+      .collection('projects')
+      .find({ $or: or }, { projection: PROJECT_LIST_PROJECTION })
+      .sort({ lastUpdated: -1 })
+      .toArray()
+    const owners = await this.getUsersById(projects.map(p => p.owner_ref))
+    return projects.map(p => ({
+      id: p._id.toString(),
+      name: p.name,
+      access: scoped.accessLevel(p),
+      lastUpdated: p.lastUpdated || null,
+      owner: owners.get(String(p.owner_ref)) || null,
+      members: countMembers(p),
+      trashed: includesId(p.trashed, id),
+      archived: scoped._isArchived(p),
+    }))
+  }
+
+  /**
+   * Every project with owner, members, size and activity, for the admin
+   * page. Sizes: current documents and files ("size") and everything the
+   * history keeps, older versions included ("storedBytes").
+   */
+  async listAllProjects() {
+    const projects = await this.db
+      .collection('projects')
+      .find(
+        {},
+        {
+          projection: {
+            ...PROJECT_LIST_PROJECTION,
+            lastUpdatedBy: 1,
+            lastOpened: 1,
+            rootFolder: 1,
+            'overleaf.history.id': 1,
+            publicAccesLevel: 1,
+          },
+        }
+      )
+      .toArray()
+    const [docSizes, blobs, owners] = await Promise.all([
+      this.db
+        .collection('docs')
+        .aggregate([
+          { $match: { deleted: { $ne: true } } },
+          {
+            $group: {
+              _id: '$project_id',
+              bytes: {
+                $sum: {
+                  $reduce: {
+                    input: { $ifNull: ['$lines', []] },
+                    initialValue: 0,
+                    in: { $add: ['$$value', { $strLenBytes: { $toString: '$$this' } }, 1] },
+                  },
+                },
+              },
+            },
+          },
+        ])
+        .toArray(),
+      this.db
+        .collection('projectHistoryBlobs')
+        .aggregate([
+          { $project: { list: { $objectToArray: { $ifNull: ['$blobs', {}] } } } },
+          { $unwind: '$list' },
+          { $unwind: '$list.v' },
+          { $project: { h: '$list.v.h', b: '$list.v.b' } },
+        ])
+        .toArray(),
+      this.getUsersById(projects.flatMap(p => [p.owner_ref, p.lastUpdatedBy])),
+    ])
+    const docBytes = new Map(docSizes.map(d => [String(d._id), d.bytes]))
+    // Blob sizes per history id and hash, and totals per history id
+    const blobSize = new Map()
+    const storedBytes = new Map()
+    for (const blob of blobs) {
+      const historyId = String(blob._id)
+      const hash = Buffer.from(blob.h.buffer ?? blob.h).toString('hex')
+      blobSize.set(`${historyId}:${hash}`, blob.b || 0)
+      storedBytes.set(historyId, (storedBytes.get(historyId) || 0) + (blob.b || 0))
+    }
+    return projects.map(p => {
+      const entries = this.tree(p)
+      const historyId = String(p.overleaf?.history?.id ?? '')
+      const files = entries.filter(e => e.type === 'file')
+      const fileBytes = files.reduce((sum, f) => sum + (blobSize.get(`${historyId}:${f.hash}`) || 0), 0)
+      const ownerTrashed = includesId(p.trashed, p.owner_ref)
+      const ownerArchived = Array.isArray(p.archived) ? includesId(p.archived, p.owner_ref) : p.archived === true
+      return {
+        id: p._id.toString(),
+        name: p.name,
+        owner: owners.get(String(p.owner_ref)) || null,
+        ownerId: p.owner_ref ? String(p.owner_ref) : null,
+        members: countMembers(p),
+        linkSharing: p.publicAccesLevel === 'tokenBased',
+        docs: entries.filter(e => e.type === 'doc').length,
+        files: files.length,
+        size: (docBytes.get(p._id.toString()) || 0) + fileBytes,
+        storedBytes: storedBytes.get(historyId) || 0,
+        created: p._id.getTimestamp(),
+        lastUpdated: p.lastUpdated || null,
+        lastUpdatedBy: owners.get(String(p.lastUpdatedBy)) || null,
+        lastOpened: p.lastOpened || null,
+        state: ownerTrashed ? 'trashed' : ownerArchived ? 'archived' : 'active',
+      }
+    })
+  }
+
+  /** Number of projects that were deleted and can still be restored by Overleaf. */
+  async countDeletedProjects() {
+    return this.db.collection('deletedProjects').countDocuments({ project: { $ne: null } })
+  }
+
+  async setAdmin(userId, isAdmin) {
+    await this.db
+      .collection('users')
+      .updateOne({ _id: toObjectId(userId) }, { $set: { isAdmin: Boolean(isAdmin) } })
+  }
+
+  /**
+   * A link with which the user sets a new password, as Overleaf makes them
+   * in OneTimeTokenHandler (use "password", valid for a week like the ones
+   * from /admin/register). Accounts that never logged in get the
+   * activation page, the others the password reset page.
+   */
+  async createPasswordLink(user, siteUrl) {
+    const token = randomBytes(32).toString('hex')
+    const createdAt = new Date()
+    const expiresAt = new Date(createdAt.getTime() + PASSWORD_LINK_DAYS * 24 * 60 * 60 * 1000)
+    await this.db.collection('tokens').insertOne({
+      use: 'password',
+      token,
+      data: { user_id: user._id.toString(), email: user.email },
+      createdAt,
+      expiresAt,
+    })
+    const url = neverLoggedIn(user)
+      ? `${siteUrl}/user/activate?token=${token}&user_id=${user._id}`
+      : `${siteUrl}/user/password/set?passwordResetToken=${token}&email=${encodeURIComponent(user.email)}`
+    return { url, expiresAt }
+  }
+
+  /** Unused, unexpired password links per user id (as string). */
+  async openPasswordLinks(userIds) {
+    const rows = await this.db
+      .collection('tokens')
+      .aggregate([
+        {
+          $match: {
+            use: 'password',
+            'data.user_id': { $in: userIds.map(String) },
+            expiresAt: { $gt: new Date() },
+            usedAt: { $exists: false },
+          },
+        },
+        { $group: { _id: '$data.user_id', count: { $sum: 1 }, expiresAt: { $max: '$expiresAt' } } },
+      ])
+      .toArray()
+    return new Map(rows.map(r => [r._id, { count: r.count, expiresAt: r.expiresAt }]))
+  }
+
   /**
    * A view of this instance that acts as the given user. It shares the
    * database connection and caches; only the user differs.
@@ -172,6 +374,7 @@ export class Overleaf {
   }
 
   async close() {
+    await this.shared.redis?.quit().catch(() => {})
     await this.mongo.close()
   }
 
@@ -350,6 +553,113 @@ export class Overleaf {
     return includesId(project.trashed, this.userId)
   }
 
+  /**
+   * Whether the user may use the project chat. Overleaf allows it for all
+   * members but not for people who only joined with a read-only link.
+   */
+  canChat(project) {
+    const access = this.accessLevel(project)
+    if (!access) return false
+    if (access !== 'readOnly') return true
+    return includesId(project.readOnly_refs, this.userId)
+  }
+
+  // ---------------------------------------------------------------------
+  // Project chat (chat service) and live notices (Redis)
+  // ---------------------------------------------------------------------
+
+  /** Messages of the project chat, newest first, as the chat service sends them. */
+  async getChatMessages(projectId, { limit = 50, before } = {}) {
+    const url = new URL(`${this.config.chatUrl}/project/${projectId}/messages`)
+    url.searchParams.set('limit', String(limit))
+    if (before) url.searchParams.set('before', String(before))
+    const res = await fetch(url)
+    await checkResponse(res, 'Reading the chat')
+    return await res.json()
+  }
+
+  /**
+   * Post to the project chat as the user and show it in open editors, as
+   * ChatController.sendMessage in Overleaf does. Returns the message and
+   * whether open editors were notified.
+   */
+  async sendChatMessage(projectId, content) {
+    const res = await fetch(`${this.config.chatUrl}/project/${projectId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: this.userId.toString(), content }),
+    })
+    await checkResponse(res, 'Sending the chat message')
+    const message = await res.json()
+    const user = await this.getUser(this.userId)
+    message.user = { id: this.userId.toString() }
+    for (const key of ['first_name', 'last_name', 'email']) {
+      if (user?.[key]) message.user[key] = user[key]
+    }
+    const live = await this.publishEditorEvent(projectId, 'new-chat-message', message)
+    return { message, live }
+  }
+
+  /** Users by id (as string) with name and email, for showing authors. */
+  async getUsersById(ids) {
+    const objectIds = [...new Set(ids.filter(Boolean).map(String))]
+      .filter(id => ObjectId.isValid(id))
+      .map(id => new ObjectId(id))
+    if (!objectIds.length) return new Map()
+    const users = await this.db
+      .collection('users')
+      .find({ _id: { $in: objectIds } }, { projection: { email: 1, first_name: 1, last_name: 1 } })
+      .toArray()
+    return new Map(users.map(u => [u._id.toString(), u]))
+  }
+
+  async _redis() {
+    const shared = this.shared
+    if (shared.redis?.isReady) return shared.redis
+    if (!shared.redisConnecting) {
+      const client = createRedisClient({
+        url: this.config.redisUrl,
+        socket: { connectTimeout: 3000, reconnectStrategy: retries => Math.min(retries * 500, 5000) },
+      })
+      client.on('error', err => console.error('Redis:', err.message))
+      shared.redisConnecting = Promise.race([
+        client.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis connect timeout')), 3000)),
+      ])
+        .then(() => {
+          shared.redis = client
+          return client
+        })
+        .catch(err => {
+          client.destroy?.()
+          throw err
+        })
+        .finally(() => {
+          shared.redisConnecting = null
+        })
+    }
+    return shared.redisConnecting
+  }
+
+  /**
+   * Send an event to everybody who has the project open, the way web's
+   * EditorRealTimeController does. Best effort: returns false on failure.
+   */
+  async publishEditorEvent(roomId, message, ...payload) {
+    try {
+      const redis = await this._redis()
+      const id = `mcp:${randomBytes(4).toString('hex')}-${this.shared.eventCount++}`
+      await redis.publish(
+        'editor-events',
+        JSON.stringify({ room_id: roomId, message, payload, _id: id })
+      )
+      return true
+    } catch (err) {
+      console.error('Could not notify open editors:', err.message)
+      return false
+    }
+  }
+
   // ---------------------------------------------------------------------
   // Documents (document-updater)
   // ---------------------------------------------------------------------
@@ -505,7 +815,8 @@ export class Overleaf {
   // Compiling (CLSI)
   // ---------------------------------------------------------------------
 
-  async compile(project, { rootPath, compiler, draft = false } = {}) {
+  /** The compile request for the CLSI with the project's current content. */
+  async buildCompileRequest(project, { rootPath, compiler, draft = false } = {}) {
     const projectId = project._id.toString()
     const entries = this.tree(project)
     const resources = []
@@ -554,6 +865,12 @@ export class Overleaf {
         resources,
       },
     }
+    return { request, rootResourcePath, usedCompiler }
+  }
+
+  async compile(project, options = {}) {
+    const projectId = project._id.toString()
+    const { request, rootResourcePath, usedCompiler } = await this.buildCompileRequest(project, options)
 
     const res = await fetch(`${this.config.clsiUrl}/project/${projectId}/compile`, {
       method: 'POST',
@@ -582,6 +899,149 @@ export class Overleaf {
       outputFiles,
       logText,
     }
+  }
+
+  /**
+   * Count words with texcount, as Overleaf's word count does, on the
+   * current content (sent along like a compile, without compiling).
+   */
+  async wordCount(project, file) {
+    const projectId = project._id.toString()
+    const { request, rootResourcePath } = await this.buildCompileRequest(project, { rootPath: file })
+    const url = new URL(`${this.config.clsiUrl}/project/${projectId}/wordcount`)
+    url.searchParams.set('file', rootResourcePath)
+    if (project.imageName) url.searchParams.set('image', project.imageName)
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(120 * 1000),
+    })
+    if (res.status === 423) throw new OverleafError('A compile is running; try again in a moment')
+    await checkResponse(res, 'Counting words')
+    const { texcount } = await res.json()
+    return { file: rootResourcePath, ...texcount }
+  }
+
+  // ---------------------------------------------------------------------
+  // History (project-history service)
+  // ---------------------------------------------------------------------
+
+  _historyUrl(projectId, path = '') {
+    return `${this.config.projectHistoryUrl}/project/${projectId}${path}`
+  }
+
+  /** Process queued changes so the history includes the latest edits. */
+  async flushHistory(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/flush'), { method: 'POST' })
+    await checkResponse(res, 'Updating the history')
+  }
+
+  /** Groups of changes, newest first: { updates, nextBeforeTimestamp }. */
+  async getHistoryUpdates(projectId, { before, minCount = 20 } = {}) {
+    const url = new URL(this._historyUrl(projectId, '/updates'))
+    url.searchParams.set('min_count', String(minCount))
+    if (before) url.searchParams.set('before', String(before))
+    const res = await fetch(url)
+    await checkResponse(res, 'Reading the history')
+    return await res.json()
+  }
+
+  async getHistoryLabels(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/labels'))
+    await checkResponse(res, 'Reading the labels')
+    return await res.json()
+  }
+
+  async getCurrentVersion(projectId) {
+    const res = await fetch(this._historyUrl(projectId, '/version'))
+    await checkResponse(res, 'Reading the version')
+    return (await res.json()).version
+  }
+
+  /** Name a version, like "Label this version" in Overleaf's history. */
+  async createLabel(projectId, version, comment) {
+    const res = await fetch(this._historyUrl(projectId, '/labels'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        version,
+        comment,
+        user_id: this.userId.toString(),
+        created_at: new Date().toISOString(),
+        validate_exists: true,
+      }),
+    })
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Creating the label')
+    return await res.json()
+  }
+
+  /**
+   * A file as it was at a version: { type: 'text', content },
+   * { type: 'binary', buffer } or null if it did not exist then.
+   */
+  async getFileAtVersion(project, version, path) {
+    const projectId = project._id.toString()
+    const res = await fetch(this._historyUrl(projectId, `/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    const snapshot = await res.json()
+    const file = snapshot.files?.[normalisePath(path)]
+    if (!file) return null
+    if (typeof file.data?.content === 'string') return { type: 'text', content: file.data.content }
+    if (file.data?.hash) {
+      const historyId = project.overleaf?.history?.id ?? projectId
+      const blob = await fetch(`${this.config.projectHistoryUrl}/project/${historyId}/blob/${file.data.hash}`)
+      await checkResponse(blob, `Reading ${path} at version ${version}`)
+      const buffer = Buffer.from(await blob.arrayBuffer())
+      return { type: 'binary', buffer }
+    }
+    return null
+  }
+
+  /** Paths that existed at a version. */
+  async getPathsAtVersion(projectId, version) {
+    const res = await fetch(this._historyUrl(projectId, `/paths/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    return (await res.json()).paths
+  }
+
+  // ---------------------------------------------------------------------
+  // Projects: rename, file moves
+  // ---------------------------------------------------------------------
+
+  /** Rename a project as ProjectDetailsHandler.renameProject does. */
+  async renameProject(project, newName) {
+    const name = String(newName).replace(/[\u0000-\u001f\u007f]/g, '').trim()
+    if (!name) throw new OverleafError('The project name cannot be blank')
+    if (name.length > 150) throw new OverleafError('The project name is too long (at most 150 characters)')
+    if (/[\\/]/.test(name)) throw new OverleafError('The project name cannot contain / or \\')
+    await this.db
+      .collection('projects')
+      .updateOne({ _id: project._id }, { $set: { name, lastUpdated: new Date(), lastUpdatedBy: toObjectId(this.userId) } })
+    await this.publishEditorEvent(project._id.toString(), 'projectNameUpdated', name)
+    return name
+  }
+
+  /** Copy compiler, TeX Live image and spell check language to another project. */
+  async copyProjectSettings(project, targetId) {
+    const set = {}
+    for (const key of ['compiler', 'imageName', 'spellCheckLanguage']) {
+      if (project[key]) set[key] = project[key]
+    }
+    if (Object.keys(set).length) {
+      await this.db.collection('projects').updateOne({ _id: toObjectId(targetId) }, { $set: set })
+    }
+  }
+
+  /** Content of a doc or file entry, for copying. */
+  async readEntry(project, entry) {
+    if (entry.type === 'doc') {
+      return Buffer.from(await this.getDocText(project._id.toString(), entry.id), 'utf8')
+    }
+    return this.getFileBuffer(project, entry)
   }
 
   async fetchOutput(urlPath, as = 'response') {
