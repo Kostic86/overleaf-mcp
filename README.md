@@ -204,6 +204,17 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
 - Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
   eigene Projekte und mit ihr geteilte, schreibgeschützte bleiben
   schreibgeschützt.
+- Beim Erstellen lässt sich ein Schlüssel weiter einschränken:
+  - **Nur lesen:** Der Assistent sieht nur Werkzeuge, die nichts ändern
+    (lesen, suchen, kompilieren, PDF ansehen, Verlauf, Wortzählung), und
+    der Server lehnt Änderungen mit diesem Schlüssel auch sonst ab.
+  - **Nur ausgewählte Projekte:** Andere Projekte sind für den Schlüssel
+    unsichtbar, auch über den Namen. Neue Projekte anlegen oder kopieren
+    geht damit nicht.
+  - **Ablaufdatum:** 7, 30, 90 oder 365 Tage, oder unbegrenzt. Abgelaufene
+    Schlüssel bleiben in der Liste, funktionieren aber nicht mehr.
+- Jede Person sieht auf der Seite die letzten 50 Aktionen ihrer
+  Assistenten (siehe [Protokoll](#protokoll-der-ki-nutzung)).
 - Gespeichert wird nur ein SHA-256-Hash, in der MongoDB-Sammlung
   `mcpAccessKeys`. Widerrufene Schlüssel gelten sofort nicht mehr.
 - Die Anmeldung prüft die Seite, indem sie Overleaf mit dem Sitzungs-Cookie
@@ -235,6 +246,10 @@ nur in Server Pro. Der MCP-Server bringt deshalb unter
   Mitgliedern, Link-Freigabe, Zahl der Dateien, Größe (aktuell und mit
   Versionsverlauf), letzter Änderung und letztem Öffnen. Filter für geteilte,
   lange unveränderte, archivierte und gelöschte Projekte, CSV-Export.
+- **KI-Nutzung** (`/mcp/admin/usage`): alle Aufrufe über MCP mit Konto,
+  Schlüssel, Aktion, Projekt und Ergebnis, filterbar nach Konto, Aktion und
+  Fehlern. Die Nutzer-Detailseite zeigt die letzten Aktionen des Kontos und
+  die Einschränkungen seiner Schlüssel.
 - **System** (`/mcp/admin/status`): erreichbare Overleaf-Dienste, Versionen
   (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
   Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist.
@@ -245,6 +260,19 @@ Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
 im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
 auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
 `ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
+
+### Protokoll der KI-Nutzung
+
+Jeder Werkzeug-Aufruf über MCP landet in der MongoDB-Sammlung `mcpUsage`:
+Zeit, Konto, Schlüssel (oder Server-Token), Werkzeug, Projekt, Dateinamen
+und Versionsnummern, Erfolg oder Fehlermeldung, Dauer. Inhalte von Dateien,
+Änderungen, Suchmuster und Chat-Nachrichten werden nicht gespeichert.
+Einträge löscht MongoDB nach 90 Tagen von selbst; die Dauer stellt
+`USAGE_LOG_DAYS` ein, `USAGE_LOG_DAYS=0` schaltet das Protokoll ab.
+
+Wofür: Wer einen Schlüssel verloren hat oder sich über eine Änderung
+wundert, sieht auf `/mcp/keys`, was mit den eigenen Schlüsseln passiert ist.
+Admins sehen alles unter `/mcp/admin/usage`.
 
 ### Statusseite und Selbsttest
 

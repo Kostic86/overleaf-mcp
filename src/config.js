@@ -12,6 +12,13 @@ function trimSlash(url) {
   return url.replace(/\/+$/, '')
 }
 
+function logDays(value) {
+  if (value === undefined || value === '') return 90
+  const days = Number(value)
+  if (!Number.isInteger(days) || days < 0) throw new Error('USAGE_LOG_DAYS must be a whole number of days (0 = off)')
+  return days
+}
+
 export function loadConfig() {
   const token = required('MCP_TOKEN')
   if (token.length < 32) {
@@ -34,6 +41,9 @@ export function loadConfig() {
     // Page at /mcp/admin/users listing all Overleaf accounts, for Overleaf
     // admins only
     adminPage: process.env.ADMIN_PAGE !== 'false',
+    // Days to keep the log of tool calls (who, when, which tool and
+    // project; no contents). 0 turns the log off.
+    usageLogDays: logDays(process.env.USAGE_LOG_DAYS),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

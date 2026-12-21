@@ -8,7 +8,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
-import { KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH } from './keys.js'
+import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
 const PAGE_PATH = '/mcp/keys'
 
@@ -90,13 +90,109 @@ function copyField(value, label) {
   </div>`
 }
 
-function renderPage({ req, config, user, keys, serverToken, newKey, message, error, nonce }) {
+const TOOL_LABELS = {
+  list_projects: 'Projekte aufgelistet',
+  list_files: 'Dateien aufgelistet',
+  read_file: 'Datei gelesen',
+  search_project: 'Projekt durchsucht',
+  write_file: 'Datei geschrieben',
+  edit_file: 'Datei bearbeitet',
+  upload_file: 'Datei hochgeladen',
+  delete_file: 'Datei gelöscht',
+  trash_project: 'Projekt in den Papierkorb',
+  restore_project: 'Projekt wiederhergestellt',
+  create_project: 'Projekt angelegt',
+  set_main_document: 'Hauptdokument gesetzt',
+  compile: 'Kompiliert',
+  view_pdf: 'PDF angesehen',
+  read_chat: 'Chat gelesen',
+  post_chat_message: 'Chat-Nachricht geschrieben',
+  get_compile_log: 'Kompilier-Log gelesen',
+  get_download_link: 'Download-Link erzeugt',
+  list_history: 'Verlauf angesehen',
+  read_file_version: 'Alte Fassung gelesen',
+  diff_file: 'Unterschiede angesehen',
+  restore_file: 'Alte Fassung wiederhergestellt',
+  label_version: 'Version benannt',
+  word_count: 'Wörter gezählt',
+  move_file: 'Datei verschoben',
+  rename_project: 'Projekt umbenannt',
+  copy_project: 'Projekt kopiert',
+  add_reference: 'Literatur eingetragen',
+}
+
+export function toolLabel(tool) {
+  return TOOL_LABELS[tool] || tool
+}
+
+/** Short text for the arguments of a logged call, e.g. "main.tex → old/main.tex". */
+export function argsText(args = {}) {
+  const parts = []
+  if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
+  else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || 'jetzt'}`)
+  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'bib_file', 'query']) {
+    if (args[key]) parts.push(args[key])
+  }
+  if (args.version && !args.from_version) parts.push(`v${args.version}`)
+  return parts.join(' · ')
+}
+
+/** Table of logged tool calls, shared with the admin pages. */
+export function usageTable(entries, config, { showUser = false, users = new Map() } = {}) {
+  if (!entries.length) return '<p class="muted">Noch keine Aufrufe.</p>'
+  const rows = entries
+    .map(e => {
+      const user = users.get(String(e.userId))
+      const project = e.projectName || e.projectRef || ''
+      return `<tr${e.ok ? '' : ' class="failed"'}>
+        <td data-sort="${new Date(e.at).toISOString()}">${escapeHtml(formatDate(e.at, config))}</td>
+        ${showUser ? `<td>${escapeHtml(user ? user.email : String(e.userId))}</td>` : ''}
+        <td>${escapeHtml(e.keyName || '')}</td>
+        <td>${escapeHtml(toolLabel(e.tool))}<div class="small muted"><code>${escapeHtml(e.tool)}</code></div></td>
+        <td>${escapeHtml(project)}<div class="small muted">${escapeHtml(argsText(e.args))}</div></td>
+        <td>${e.ok ? '<span class="ok-mark">OK</span>' : `<span class="err-mark">Fehler</span><div class="small muted">${escapeHtml(e.error || '')}</div>`}</td>
+      </tr>`
+    })
+    .join('')
+  return `<div class="scroll"><table class="usage">
+    <thead><tr><th>Zeit</th>${showUser ? '<th>Konto</th>' : ''}<th>Schlüssel</th><th>Aktion</th><th>Projekt</th><th>Ergebnis</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`
+}
+
+function expiryText(key, config) {
+  if (!key.expiresAt) return 'unbegrenzt'
+  const date = escapeHtml(formatDate(key.expiresAt, config))
+  return isExpired(key) ? `<span class="err-mark">abgelaufen</span> ${date}` : `bis ${date}`
+}
+
+function scopeCell(key, projectNames) {
+  const names = (key.projectIds || []).map(id => projectNames.get(String(id)) || 'nicht mehr verfügbares Projekt')
+  return `${escapeHtml(describeScope(key))}${
+    names.length ? `<div class="small muted">${names.map(escapeHtml).join(', ')}</div>` : ''
+  }`
+}
+
+function renderPage({ req, config, user, keys, projects = [], usage = [], usageDays = 0, serverToken, newKey, message, error, nonce }) {
   const base = baseUrl(req, config)
   const token = formToken(config, user._id)
   const keyOrPlaceholder = newKey || 'DEIN-SCHLÜSSEL'
   const connectorUrl = `${base}/mcp/${keyOrPlaceholder}`
   const claudeCode = `claude mcp add --transport http overleaf ${base}/mcp --header "Authorization: Bearer ${keyOrPlaceholder}"`
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
+  const projectNames = new Map(projects.map(p => [p.id, p.name]))
+  const projectChoices = projects.length
+    ? projects
+        .map(
+          p => `<label class="choice"><input type="checkbox" name="projects" value="${escapeHtml(p.id)}"> ${escapeHtml(p.name)}${
+            p.access === 'readOnly' ? ' <span class="muted small">(nur Lesezugriff)</span>' : ''
+          }</label>`
+        )
+        .join('')
+    : '<p class="muted">Du hast noch keine Projekte.</p>'
+  const expiryOptions = EXPIRY_CHOICES.map(
+    d => `<option value="${d}"${d === 0 ? ' selected' : ''}>${d ? `${d} Tage` : 'unbegrenzt'}</option>`
+  ).join('')
 
   const urlField = newKey
     ? copyField(connectorUrl, 'Adresse')
@@ -141,6 +237,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
           <td><code>${escapeHtml(serverToken.hint)}…</code></td>
           <td>bei der Installation</td>
           <td>${serverToken.lastUsedAt ? escapeHtml(formatDate(serverToken.lastUsedAt, config)) : 'unbekannt'}</td>
+          <td>Lesen und ändern · alle Projekte<div class="small muted">unbegrenzt</div></td>
           <td class="muted">auf dem Server</td>
         </tr>`
     : ''
@@ -153,6 +250,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
           <td><code>olmcp_${escapeHtml(k.hint)}…</code></td>
           <td>${escapeHtml(formatDate(k.createdAt, config))}</td>
           <td>${escapeHtml(formatDate(k.lastUsedAt, config))}</td>
+          <td>${scopeCell(k, projectNames)}<div class="small muted">${expiryText(k, config)}</div></td>
           <td>
             <form method="post" action="${PAGE_PATH}/revoke" class="revoke">
               <input type="hidden" name="form_token" value="${token}">
@@ -163,7 +261,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
         </tr>`
         )
         .join('')
-    : serverToken ? '' : '<tr><td colspan="5" class="muted">Noch keine Schlüssel.</td></tr>')
+    : serverToken ? '' : '<tr><td colspan="6" class="muted">Noch keine Schlüssel.</td></tr>')
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -194,7 +292,7 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
   button.primary:hover { background: var(--green-dark); }
   button.danger { color: var(--red); border-color: #f1b0aa; }
   input[type=text] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: min(100%, 360px); }
-  form.create { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  form.create .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
@@ -206,7 +304,18 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
   ul, ol { padding-left: 22px; }
   li { margin: 4px 0; }
   .examples li { font-style: italic; }
-  @media (max-width: 640px) { th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { display: none; } }
+  .small { font-size: 13px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  legend { font-weight: 600; padding: 0 4px; }
+  label.choice { display: block; margin: 4px 0; }
+  .projects { max-height: 220px; overflow-y: auto; margin: 6px 0 0 24px; }
+  select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .scroll { overflow-x: auto; }
+  .ok-mark { color: var(--green); font-weight: 600; }
+  .err-mark { color: var(--red); font-weight: 600; }
+  tr.failed { background: #fff8f7; }
+  table.usage td { vertical-align: top; font-size: 14px; }
+  @media (max-width: 640px) { table.keys th:nth-child(3), table.keys td:nth-child(3), table.keys th:nth-child(4), table.keys td:nth-child(4) { display: none; } }
 </style>
 </head>
 <body>
@@ -236,10 +345,28 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
 
   <section>
     <h2><span class="step">1</span>Schlüssel erstellen</h2>
-    <p>Erstelle einen Schlüssel pro Gerät oder Programm. So kannst du einzelne später widerrufen.</p>
+    <p>Erstelle einen Schlüssel pro Gerät oder Programm. So kannst du einzelne später widerrufen.
+    Gib einem Schlüssel nur so viel, wie der Assistent braucht.</p>
     <form method="post" action="${PAGE_PATH}" class="create">
       <input type="hidden" name="form_token" value="${token}">
-      <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="Name, z. B. ChatGPT oder claude.ai" aria-label="Name des Schlüssels" required>
+      <div class="row">
+        <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="Name, z. B. ChatGPT oder claude.ai" aria-label="Name des Schlüssels" required>
+      </div>
+      <fieldset>
+        <legend>Was darf der Assistent?</legend>
+        <label class="choice"><input type="radio" name="access" value="write" checked> Lesen und ändern</label>
+        <label class="choice"><input type="radio" name="access" value="read"> Nur lesen <span class="muted small">(lesen, suchen, kompilieren, PDF ansehen – nichts ändern)</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Welche Projekte?</legend>
+        <label class="choice"><input type="radio" name="scope" value="all" checked> Alle meine Projekte, auch künftige</label>
+        <label class="choice"><input type="radio" name="scope" value="some"> Nur die ausgewählten:</label>
+        <div class="projects">${projectChoices}</div>
+      </fieldset>
+      <fieldset>
+        <legend>Wie lange?</legend>
+        <label>Gültig <select name="expires">${expiryOptions}</select></label>
+      </fieldset>
       <button type="submit" class="primary">Schlüssel erstellen</button>
     </form>
   </section>
@@ -270,10 +397,10 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
 
   <section>
     <h2>Deine Schlüssel</h2>
-    <table>
-      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+    <div class="scroll"><table class="keys">
+      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Rechte</th><th></th></tr></thead>
       <tbody>${keyRows}</tbody>
-    </table>
+    </table></div>
     <p class="muted">Höchstens ${MAX_KEYS_PER_USER} Schlüssel. Ein widerrufener Schlüssel funktioniert sofort nicht mehr.</p>
     ${serverToken ? `<p class="muted">Der <strong>Server-Token</strong> gehört zur Installation und arbeitet mit deinem Konto.
     Er steht in <code>config/overleaf-mcp.env</code> (<code>MCP_TOKEN</code>) und lässt sich nur dort ändern; danach
@@ -283,10 +410,25 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
   </section>
 
   <section>
+    <h2>Was deine Assistenten getan haben</h2>
+    ${
+      usageDays
+        ? `<p class="muted">Die letzten Aufrufe über deine Schlüssel. Gespeichert werden Zeit, Schlüssel, Aktion,
+    Projekt und Dateiname, keine Inhalte. Einträge werden nach ${usageDays} Tagen gelöscht.
+    Siehst du hier etwas, das du nicht warst, widerrufe den Schlüssel.</p>
+    ${usageTable(usage, config)}`
+        : '<p class="muted">Auf diesem Server ist das Protokoll abgeschaltet.</p>'
+    }
+  </section>
+
+  <section>
     <h2>Gut zu wissen</h2>
     <ul>
-      <li>Ein Schlüssel ist so viel wert wie dein Passwort: Wer ihn hat, kann deine Projekte lesen, ändern und Dateien löschen.
-      Gib ihn nicht weiter. Hast du ihn verloren oder versehentlich geteilt, widerrufe ihn hier.</li>
+      <li>Ein Schlüssel mit „Lesen und ändern“ für alle Projekte ist so viel wert wie dein Passwort: Wer ihn hat,
+      kann deine Projekte lesen, ändern und Dateien löschen. Gib ihn nicht weiter. Hast du ihn verloren oder
+      versehentlich geteilt, widerrufe ihn hier.</li>
+      <li>Ein Schlüssel „Nur lesen“ zeigt dem Assistenten keine Werkzeuge zum Ändern, und der Server lehnt Änderungen
+      damit auch sonst ab. Ein Schlüssel für ausgewählte Projekte sieht nur diese und kann keine neuen anlegen.</li>
       <li>Der Assistent sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch er nur lesen.</li>
       <li>Archivierte und gelöschte Projekte zeigt er nur auf Nachfrage.</li>
       <li>Andere MCP-Programme verbinden sich mit <code>${escapeHtml(base)}/mcp</code> (Streamable HTTP) und dem Header
@@ -302,6 +444,12 @@ function renderPage({ req, config, user, keys, serverToken, newKey, message, err
         button.textContent = 'Kopiert'
         setTimeout(function () { button.textContent = label }, 1500)
       })
+    })
+  })
+  // Ticking a project switches to "only the selected projects"
+  document.querySelectorAll('input[name=projects]').forEach(function (box) {
+    box.addEventListener('change', function () {
+      if (box.checked) document.querySelector('input[name=scope][value=some]').checked = true
     })
   })
   document.querySelectorAll('form.revoke').forEach(function (form) {
@@ -329,7 +477,21 @@ export function sendPage(res, html, nonce, status = 200) {
     .send(html)
 }
 
-export function keysRouter({ config, overleaf, keyStore, serverTokenInfo }) {
+/** Key options from the form; project ids must be the user's own projects. */
+export async function keyOptions(body, scopedOverleaf) {
+  const readOnly = body.access === 'read'
+  const expiresInDays = Number(body.expires) || 0
+  let projectIds = null
+  if (body.scope === 'some') {
+    const chosen = [].concat(body.projects || []).map(String)
+    const mine = new Set((await scopedOverleaf.listProjects({ includeArchived: true })).map(p => p.id))
+    projectIds = chosen.filter(id => mine.has(id))
+    if (projectIds.length !== chosen.length) throw new KeyError('Eines der Projekte gibt es nicht mehr. Lade die Seite neu.')
+  }
+  return { readOnly, projectIds, expiresInDays }
+}
+
+export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
@@ -350,9 +512,26 @@ export function keysRouter({ config, overleaf, keyStore, serverTokenInfo }) {
 
   async function show(req, res, extra = {}) {
     const nonce = randomBytes(16).toString('base64')
-    const keys = await keyStore.list(req.overleafUser._id)
-    const serverToken = serverTokenInfo?.(req.overleafUser._id) || null
-    sendPage(res, renderPage({ req, config, user: req.overleafUser, keys, serverToken, nonce, ...extra }), nonce, extra.status)
+    const userId = req.overleafUser._id
+    const [keys, projects, usage] = await Promise.all([
+      keyStore.list(userId),
+      overleaf.forUser(userId).listProjects(),
+      usageLog?.enabled ? usageLog.list({ userId, limit: 50 }) : [],
+    ])
+    const serverToken = serverTokenInfo?.(userId) || null
+    const html = renderPage({
+      req,
+      config,
+      user: req.overleafUser,
+      keys,
+      projects,
+      usage,
+      usageDays: usageLog?.enabled ? usageLog.days : 0,
+      serverToken,
+      nonce,
+      ...extra,
+    })
+    sendPage(res, html, nonce, extra.status)
   }
 
   function checkForm(req, res) {
@@ -371,7 +550,8 @@ export function keysRouter({ config, overleaf, keyStore, serverTokenInfo }) {
   router.post('/', async (req, res) => {
     if (!checkForm(req, res)) return
     try {
-      const newKey = await keyStore.create(req.overleafUser._id, req.body.name)
+      const options = await keyOptions(req.body, overleaf.forUser(req.overleafUser._id))
+      const newKey = await keyStore.create(req.overleafUser._id, req.body.name, options)
       await show(req, res, { newKey })
     } catch (err) {
       if (err instanceof KeyError) return show(req, res, { error: err.message, status: 400 })

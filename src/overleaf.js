@@ -367,10 +367,43 @@ export class Overleaf {
    * A view of this instance that acts as the given user. It shares the
    * database connection and caches; only the user differs.
    */
-  forUser(userId) {
+  forUser(userId, limits = null) {
     const scoped = Object.create(this)
     scoped.userId = toObjectId(userId)
+    // Limits of a personal key: { readOnly, projectIds }. On top of the
+    // user's own rights; null for the server token and the admin pages.
+    scoped.limits = limits
+      ? {
+          readOnly: Boolean(limits.readOnly),
+          projectIds: limits.projectIds?.length ? new Set(limits.projectIds.map(String)) : null,
+        }
+      : null
     return scoped
+  }
+
+  /** Whether the key in use may see this project at all. */
+  keyAllowsProject(projectId) {
+    return !this.limits?.projectIds || this.limits.projectIds.has(String(projectId))
+  }
+
+  /** Refuse changes to a project the key may not change. */
+  assertKeyMayChange(projectId) {
+    if (!this.keyAllowsProject(projectId)) {
+      throw new OverleafError(`Project not found: ${projectId}`)
+    }
+    if (this.limits?.readOnly) {
+      throw new OverleafError('This key is read-only. Create a key with write access on /mcp/keys to make changes.')
+    }
+  }
+
+  /** Refuse creating projects with a read-only or project-limited key. */
+  assertKeyMayCreate() {
+    if (this.limits?.readOnly) {
+      throw new OverleafError('This key is read-only and cannot create projects.')
+    }
+    if (this.limits?.projectIds) {
+      throw new OverleafError('This key is limited to some projects and cannot create new ones.')
+    }
   }
 
   async close() {
@@ -401,6 +434,7 @@ export class Overleaf {
       .toArray()
     const needle = query ? query.toLowerCase() : null
     return projects
+      .filter(p => this.keyAllowsProject(p._id))
       .filter(p => includeArchived || !includesId(p.trashed, this.userId))
       .filter(p => includeArchived || !this._isArchived(p))
       .filter(p => !needle || p.name.toLowerCase().includes(needle))
@@ -434,10 +468,9 @@ export class Overleaf {
     }
     if (!project) {
       const or = ACCESS_FIELDS.map(([field]) => ({ [field]: this.userId }))
-      const matches = await projects
-        .find({ name: ref, $or: or })
-        .limit(2)
-        .toArray()
+      const matches = (await projects.find({ name: ref, $or: or }).toArray()).filter(p =>
+        this.keyAllowsProject(p._id)
+      )
       if (matches.length > 1) {
         throw new OverleafError(
           `Several projects are called "${ref}". Use the project id instead.`
@@ -449,9 +482,10 @@ export class Overleaf {
       throw new OverleafError(`Project not found: ${ref}`)
     }
     const access = this.accessLevel(project)
-    if (!access) {
+    if (!access || !this.keyAllowsProject(project._id)) {
       throw new OverleafError(`Project not found: ${ref}`)
     }
+    if (write) this.assertKeyMayChange(project._id)
     if (write && !WRITE_LEVELS.has(access)) {
       throw new OverleafError(
         `You have ${access} access to "${project.name}" and cannot change it`
@@ -516,6 +550,7 @@ export class Overleaf {
    * update after checking the extension. Open editors pick it up on reload.
    */
   async setMainDocument(project, path) {
+    this.assertKeyMayChange(project._id)
     const entry = this.findEntry(project, path)
     if (!entry || entry.type !== 'doc') {
       throw new OverleafError(`Document not found: ${path}`)
@@ -537,6 +572,7 @@ export class Overleaf {
    * list. Nothing is deleted.
    */
   async setTrashed(project, trashed) {
+    this.assertKeyMayChange(project._id)
     const userId = toObjectId(this.userId)
     const update = trashed
       ? { $addToSet: { trashed: userId } }
@@ -584,6 +620,7 @@ export class Overleaf {
    * whether open editors were notified.
    */
   async sendChatMessage(projectId, content) {
+    this.assertKeyMayChange(projectId)
     const res = await fetch(`${this.config.chatUrl}/project/${projectId}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -678,6 +715,7 @@ export class Overleaf {
   }
 
   async setDocText(projectId, docId, text) {
+    this.assertKeyMayChange(projectId)
     const res = await fetch(
       `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}`,
       {
@@ -724,6 +762,7 @@ export class Overleaf {
    * user has write access and records the change as theirs.
    */
   async putContents(projectId, path, body) {
+    this.assertKeyMayChange(projectId)
     const res = await fetch(this._updateUrl(projectId, path), {
       method: 'POST',
       headers: {
@@ -745,6 +784,7 @@ export class Overleaf {
   }
 
   async deleteContents(projectId, path) {
+    this.assertKeyMayChange(projectId)
     const res = await fetch(this._updateUrl(projectId, path), {
       method: 'DELETE',
       headers: {
@@ -756,6 +796,7 @@ export class Overleaf {
   }
 
   async createProject(name) {
+    this.assertKeyMayCreate()
     const res = await fetch(
       `${this.config.webUrl}/user/${this.userId}/project/new`,
       {
@@ -961,6 +1002,7 @@ export class Overleaf {
 
   /** Name a version, like "Label this version" in Overleaf's history. */
   async createLabel(projectId, version, comment) {
+    this.assertKeyMayChange(projectId)
     const res = await fetch(this._historyUrl(projectId, '/labels'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1014,6 +1056,7 @@ export class Overleaf {
 
   /** Rename a project as ProjectDetailsHandler.renameProject does. */
   async renameProject(project, newName) {
+    this.assertKeyMayChange(project._id)
     const name = String(newName).replace(/[\u0000-\u001f\u007f]/g, '').trim()
     if (!name) throw new OverleafError('The project name cannot be blank')
     if (name.length > 150) throw new OverleafError('The project name is too long (at most 150 characters)')
