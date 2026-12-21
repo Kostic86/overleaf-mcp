@@ -5,6 +5,7 @@
 //   /mcp/admin/users         all accounts
 //   /mcp/admin/users/:id     one account: projects, MCP keys, actions
 //   /mcp/admin/projects      all projects with owner, members and size
+//   /mcp/admin/usage         log of MCP tool calls
 //   /mcp/admin/status        services, versions, disks, backups (statusPage.js)
 //
 // Login works as on /mcp/keys: the browser's Overleaf session cookie is
@@ -21,8 +22,11 @@ import {
   overleafUserFromSession,
   sameOrigin,
   sendPage,
+  toolLabel,
+  usageTable,
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
+import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
 const ACTIVE_DAYS = 30
@@ -169,6 +173,10 @@ const STYLE = `
   .badge.muted { color: var(--muted); border-color: var(--line); background: #f4f5f6; }
   .badge.admin { color: #fff; background: #1b222c; border-color: #1b222c; }
   .badge.err { color: var(--red); border-color: #f1b0aa; background: #fdecea; }
+  .ok-mark { color: var(--green); font-weight: 600; }
+  .err-mark { color: var(--red); font-weight: 600; }
+  tr.failed { background: #fff8f7; }
+  form.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
   dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; }
   dl.facts dt { color: var(--muted); }
   dl.facts dd { margin: 0; }
@@ -253,6 +261,7 @@ export function layout({ title, admin, nonce, active, body }) {
   const nav = [
     { key: 'users', href: `${BASE}/users`, label: 'Nutzer' },
     { key: 'projects', href: `${BASE}/projects`, label: 'Projekte' },
+    { key: 'usage', href: `${BASE}/usage`, label: 'KI-Nutzung' },
     ...extraNav,
   ]
     .map(
@@ -416,7 +425,7 @@ const DONE_MESSAGES = {
   'keys-revoked': 'Alle Schlüssel wurden widerrufen.',
 }
 
-export function renderUserPage({ config, admin, user, projects, keys, passwordLink, newLink, message, error, nonce }) {
+export function renderUserPage({ config, admin, user, projects, keys, usage = null, passwordLink, newLink, message, error, nonce }) {
   const date = d => escapeHtml(d ? formatDate(d, config) : '–')
   const token = formToken(config, admin._id)
   const isSelf = String(user._id) === String(admin._id)
@@ -448,6 +457,7 @@ export function renderUserPage({ config, admin, user, projects, keys, passwordLi
         .join('')}</tbody></table></div>`
       : '<p class="muted">Keine.</p>'
 
+  const projectNames = new Map(projects.map(p => [String(p._id ?? p.id), p.name]))
   const keyRows = keys.length
     ? keys
         .map(
@@ -456,6 +466,13 @@ export function renderUserPage({ config, admin, user, projects, keys, passwordLi
         <td><code>olmcp_${escapeHtml(k.hint)}…</code></td>
         <td>${date(k.createdAt)}</td>
         <td>${k.lastUsedAt ? date(k.lastUsedAt) : 'nie'}</td>
+        <td>${escapeHtml(describeScope(k))}${
+          k.projectIds?.length
+            ? `<div class="small muted">${k.projectIds.map(pid => escapeHtml(projectNames.get(String(pid)) || 'nicht mehr verfügbar')).join(', ')}</div>`
+            : ''
+        }<div class="small muted">${
+          k.expiresAt ? `${isExpired(k) ? '<span class="err-mark">abgelaufen</span>' : 'gültig bis'} ${date(k.expiresAt)}` : 'unbegrenzt'
+        }</div></td>
         <td>
           <form method="post" action="${action}/keys/revoke" class="inline" data-confirm="Diesen Schlüssel widerrufen?">
             <input type="hidden" name="form_token" value="${token}">
@@ -466,7 +483,7 @@ export function renderUserPage({ config, admin, user, projects, keys, passwordLi
       </tr>`
         )
         .join('')
-    : '<tr><td colspan="5" class="muted">Keine Schlüssel.</td></tr>'
+    : '<tr><td colspan="6" class="muted">Keine Schlüssel.</td></tr>'
 
   const adminAction = isSelf
     ? `<div class="action"><p><strong>Admin-Rechte</strong><br><span class="muted">Deine eigenen Admin-Rechte kannst du hier nicht entziehen.</span></p></div>`
@@ -559,11 +576,20 @@ export function renderUserPage({ config, admin, user, projects, keys, passwordLi
   <section>
     <h2>MCP-Schlüssel (${keys.length})</h2>
     <div class="scroll"><table>
-      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Rechte</th><th></th></tr></thead>
       <tbody>${keyRows}</tbody>
     </table></div>
     ${String(user.email).toLowerCase() === config.userEmail ? '<p class="muted small">Dazu kommt der Server-Token aus <code>config/overleaf-mcp.env</code>, der mit diesem Konto arbeitet. Er lässt sich nur dort ändern.</p>' : ''}
   </section>
+  ${
+    usage
+      ? `<section>
+    <h2>Letzte KI-Aktionen</h2>
+    ${usageTable(usage, config)}
+    <p class="small"><a href="${BASE}/usage?user=${escapeHtml(user._id)}">Alle Aktionen dieses Kontos</a></p>
+  </section>`
+      : ''
+  }
   <p class="muted small">Projektlinks öffnen das Projekt in Overleaf; als Admin darfst du auch fremde Projekte öffnen.</p>`,
   })
 }
@@ -680,10 +706,51 @@ export function renderProjectsCsv(projects) {
 }
 
 // -----------------------------------------------------------------------
+// Usage log
+// -----------------------------------------------------------------------
+
+export function renderUsagePage({ config, admin, entries, summary, users, tools, filters, days, nonce }) {
+  const userOptions = [...users.values()]
+    .sort((a, b) => String(a.email).localeCompare(String(b.email)))
+    .map(u => `<option value="${escapeHtml(u._id)}"${String(u._id) === filters.user ? ' selected' : ''}>${escapeHtml(u.email)}</option>`)
+    .join('')
+  const toolOptions = tools
+    .map(t => `<option value="${escapeHtml(t)}"${t === filters.tool ? ' selected' : ''}>${escapeHtml(toolLabel(t))}</option>`)
+    .join('')
+  return layout({
+    title: 'KI-Nutzung',
+    admin,
+    nonce,
+    active: 'usage',
+    body: `<h1>KI-Nutzung</h1>
+  <div class="tiles">
+    ${tile(summary.calls24h, 'Aufrufe in 24 Stunden')}
+    ${tile(summary.calls7d, 'Aufrufe in 7 Tagen')}
+    ${tile(summary.errors7d, 'davon Fehler')}
+    ${tile(summary.users7d, 'Konten in 7 Tagen')}
+    ${tile(summary.keys7d, 'Schlüssel in 7 Tagen')}
+  </div>
+  <section>
+    <form method="get" action="${BASE}/usage" class="filters">
+      <select name="user" aria-label="Konto"><option value="">Alle Konten</option>${userOptions}</select>
+      <select name="tool" aria-label="Aktion"><option value="">Alle Aktionen</option>${toolOptions}</select>
+      <label><input type="checkbox" name="errors" value="1"${filters.errors ? ' checked' : ''}> nur Fehler</label>
+      <button type="submit">Anzeigen</button>
+      <span class="count">${entries.length === 500 ? 'die neuesten 500' : `${entries.length} Einträge`}</span>
+    </form>
+    ${usageTable(entries, config, { showUser: true, users })}
+    <p class="small muted">Jeder Aufruf eines Werkzeugs über MCP, mit Konto, Schlüssel, Aktion, Projekt und Dateiname.
+    Inhalte von Dateien, Änderungen und Chat-Nachrichten werden nicht gespeichert. Einträge werden nach ${days} Tagen
+    gelöscht (<code>USAGE_LOG_DAYS</code>). Jede Person sieht ihre eigenen Einträge auf <code>/mcp/keys</code>.</p>
+  </section>`,
+  })
+}
+
+// -----------------------------------------------------------------------
 // Router
 // -----------------------------------------------------------------------
 
-export function adminRouter({ config, overleaf, keyStore, extraRoutes = [] }) {
+export function adminRouter({ config, overleaf, keyStore, usageLog = null, extraRoutes = [] }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
@@ -743,10 +810,11 @@ export function adminRouter({ config, overleaf, keyStore, extraRoutes = [] }) {
     const user = await overleaf.getUserDetails(req.params.id)
     if (!user) return res.status(404).send('Konto nicht gefunden.')
     const id = user._id.toString()
-    const [projects, keys, links] = await Promise.all([
+    const [projects, keys, links, usage] = await Promise.all([
       overleaf.listProjectsOfUser(user._id),
       keyStore.list(user._id),
       overleaf.openPasswordLinks([id]),
+      usageLog?.enabled ? usageLog.list({ userId: user._id, limit: 20 }) : null,
     ])
     const nonce = randomBytes(16).toString('base64')
     const html = renderUserPage({
@@ -755,6 +823,7 @@ export function adminRouter({ config, overleaf, keyStore, extraRoutes = [] }) {
       user,
       projects,
       keys,
+      usage,
       passwordLink: links.get(id) || null,
       nonce,
       ...extra,
@@ -811,6 +880,44 @@ export function adminRouter({ config, overleaf, keyStore, extraRoutes = [] }) {
     projects.sort((a, b) => new Date(b.lastUpdated || 0) - new Date(a.lastUpdated || 0))
     return { projects, deletedCount }
   }
+
+  router.get('/usage', async (req, res) => {
+    const nonce = randomBytes(16).toString('base64')
+    if (!usageLog?.enabled) {
+      const html = layout({
+        title: 'KI-Nutzung',
+        admin: req.admin,
+        nonce,
+        active: 'usage',
+        body: '<h1>KI-Nutzung</h1><section><p>Das Protokoll ist abgeschaltet (<code>USAGE_LOG_DAYS=0</code>).</p></section>',
+      })
+      return sendPage(res, html, nonce)
+    }
+    const filters = {
+      user: ObjectId.isValid(String(req.query.user || '')) ? String(req.query.user) : '',
+      tool: /^[a-z_]{1,40}$/.test(String(req.query.tool || '')) ? String(req.query.tool) : '',
+      errors: req.query.errors === '1',
+    }
+    const [entries, summary, allUsers, tools] = await Promise.all([
+      usageLog.list({ userId: filters.user || undefined, tool: filters.tool || undefined, errorsOnly: filters.errors, limit: 500 }),
+      usageLog.summary(),
+      overleaf.listAllUsers(),
+      usageLog.entries.distinct('tool'),
+    ])
+    const users = new Map(allUsers.map(u => [String(u._id), u]))
+    const html = renderUsagePage({
+      config,
+      admin: req.admin,
+      entries,
+      summary,
+      users,
+      tools: tools.sort(),
+      filters,
+      days: usageLog.days,
+      nonce,
+    })
+    sendPage(res, html, nonce)
+  })
 
   router.get('/projects', async (req, res) => {
     const nonce = randomBytes(16).toString('base64')

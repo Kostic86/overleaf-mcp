@@ -14,12 +14,15 @@ import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
 import { statusRoutes } from './statusPage.js'
 import { StatusService } from './status.js'
+import { UsageLog, instrumentServer } from './usage.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
 await overleaf.connect()
 const keyStore = new KeyStore(overleaf.db)
 await keyStore.init()
+const usageLog = new UsageLog(overleaf.db, { days: config.usageLogDays })
+await usageLog.init()
 
 // The account MCP_TOKEN acts as
 const tokenUserId = await overleaf.findUserIdByEmail(config.userEmail)
@@ -27,20 +30,33 @@ if (!tokenUserId) {
   throw new Error(`No Overleaf user with email ${config.userEmail} was found`)
 }
 
-function instructions(email) {
-  return `This server gives access to the Overleaf projects of ${email}.
+function instructions(email, key) {
+  let text = `This server gives access to the Overleaf projects of ${email}.
 Find projects with list_projects and their files with list_files. Read with read_file, change text
 with edit_file (small changes) or write_file (whole files). Changes appear live for anyone who has
 the project open, like a collaborator typing, so prefer targeted edits over rewriting whole files.
 After changing a document, compile to check for errors.`
+  if (key?.readOnly) {
+    text += `\nThis connection uses a read-only key: it can read, search and compile, but not change
+anything. If a change is needed, suggest it to the user instead.`
+  }
+  if (key?.projectIds) {
+    text += `\nThis connection is limited to ${key.projectIds.length} project(s); list_projects shows them.`
+  }
+  return text
 }
 
-function createServer(user) {
+function createServer(user, key) {
   const server = new McpServer(
     { name: 'overleaf', version: '0.1.0' },
-    { instructions: instructions(user.email) }
+    { instructions: instructions(user.email, key) }
   )
-  const scoped = overleaf.forUser(user._id)
+  const scoped = overleaf.forUser(user._id, key)
+  instrumentServer(server, {
+    access: { user, key },
+    usageLog,
+    resolveProject: ref => scoped.getProject(ref),
+  })
   registerTools(server, scoped, config)
   registerMoreTools(server, scoped)
   return server
@@ -61,14 +77,21 @@ function serverTokenInfo(userId) {
   return { hint: config.token.slice(0, 6), lastUsedAt: tokenLastUsedAt }
 }
 
-/** The Overleaf user a token or personal key acts as, or null. */
-async function userForCredential(credential) {
+/**
+ * Who a token or personal key acts as: { userId, key }, where key is null
+ * for the server token and holds the key's limits otherwise. Null when the
+ * credential is unknown or expired.
+ */
+async function accessForCredential(credential) {
   if (!credential) return null
   if (tokenMatches(credential)) {
     tokenLastUsedAt = new Date()
-    return tokenUserId
+    return { userId: tokenUserId, key: null }
   }
-  if (config.userKeys) return keyStore.verify(credential)
+  if (config.userKeys) {
+    const key = await keyStore.verify(credential)
+    if (key) return { userId: key.userId, key }
+  }
   return null
 }
 
@@ -76,11 +99,13 @@ async function requireToken(req, res, next) {
   const header = req.headers.authorization || ''
   const bearer = header.startsWith('Bearer ') ? header.slice(7) : null
   const fromPath = config.allowTokenInPath ? req.params.token : null
-  const userId = (await userForCredential(bearer)) || (await userForCredential(fromPath))
+  const access = (await accessForCredential(bearer)) || (await accessForCredential(fromPath))
+  const userId = access?.userId
   // The user may have been deleted since the key was made
   const user = userId && (await overleaf.getUser(userId))
   if (user) {
     req.overleafUser = user
+    req.mcpKey = access.key
     return next()
   }
   res.status(401).json({
@@ -91,7 +116,7 @@ async function requireToken(req, res, next) {
 }
 
 async function handleMcp(req, res) {
-  const server = createServer(req.overleafUser)
+  const server = createServer(req.overleafUser, req.mcpKey)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless
     enableJsonResponse: true,
@@ -170,12 +195,12 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
 
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
-  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, serverTokenInfo }))
+  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
 }
 const status = new StatusService(config, overleaf)
 if (config.adminPage) {
   const extraRoutes = [statusRoutes({ config, status })]
-  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, extraRoutes }))
+  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
   if (config.selfCheck) status.startBackground()
 }
 
