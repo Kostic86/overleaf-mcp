@@ -97,5 +97,9 @@ export function loadConfig() {
     // default edits to existing documents are sent with that source.
     // Set to false to keep the dialog.
     suppressExternalNotice: process.env.SUPPRESS_EXTERNAL_UPDATE_NOTICE !== 'false',
+    // edit_file and add_reference send their changes as operations, like the
+    // editor, so that text others type at the same time is kept. Set to
+    // false to write whole documents instead (as write_file does).
+    otEdits: process.env.OT_EDITS !== 'false',
   }
 }

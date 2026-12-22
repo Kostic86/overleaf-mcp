@@ -428,7 +428,7 @@ export function registerMoreTools(server, overleaf) {
         'project. Returns the citation keys for \\cite. Entries whose DOI is already in the file are not added again.',
       inputSchema: {
         project: projectArg,
-        dois: z.array(z.string()).min(1).max(20).describe('DOIs, e.g. "10.1038/nature14539" or doi.org links'),
+        dois: z.array(z.string()).min(1).max(20).describe('DOIs, e.g. "10.1038/nature14539" or doi.org links; arXiv papers also as "arXiv:1706.03762"'),
         bib_file: z
           .string()
           .optional()
@@ -451,7 +451,8 @@ export function registerMoreTools(server, overleaf) {
       if (!bibPath.endsWith('.bib')) throw new OverleafError('bib_file must end in .bib')
       const entry = overleaf.findEntry(project, bibPath)
       if (entry && entry.type !== 'doc') throw new OverleafError(`${bibPath} is not a text file`)
-      let content = entry ? await overleaf.getDocText(projectId, entry.id) : ''
+      const doc = entry ? await overleaf.getDoc(projectId, entry.id) : null
+      let content = doc ? doc.lines.join('\n') : ''
       const { keys, dois: known } = scanBib(content)
 
       const results = []
@@ -485,7 +486,8 @@ export function registerMoreTools(server, overleaf) {
       }
       if (added.length) {
         content = (content.trimEnd() ? content.trimEnd() + '\n\n' : '') + added.join('\n\n') + '\n'
-        await writePath(overleaf, project, bibPath, Buffer.from(content, 'utf8'), true)
+        if (doc) await overleaf.changeDocText(projectId, entry.id, doc, content)
+        else await writePath(overleaf, project, bibPath, Buffer.from(content, 'utf8'), true)
       }
       return text({
         bibFile: bibPath,

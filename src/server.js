@@ -7,7 +7,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
-import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
+import { registerTools, verifyDownloadLink, fetchLastPdf } from './tools.js'
+import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
@@ -24,6 +25,8 @@ const keyStore = new KeyStore(overleaf.db)
 await keyStore.init()
 const usageLog = new UsageLog(overleaf.db, { days: config.usageLogDays })
 await usageLog.init()
+const compiles = new CompileStore(overleaf.db)
+await compiles.init()
 
 // The account MCP_TOKEN acts as
 const tokenUserId = await overleaf.findUserIdByEmail(config.userEmail)
@@ -58,7 +61,7 @@ function createServer(user, key) {
     usageLog,
     resolveProject: ref => scoped.getProject(ref),
   })
-  registerTools(server, scoped, config)
+  registerTools(server, scoped, config, compiles)
   registerMoreTools(server, scoped)
   return server
 }
@@ -178,16 +181,17 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
   }
   try {
     // Runs with the access of the user the link was made for
-    const project = await overleaf.forUser(req.query.user).getProject(projectId)
+    const userView = overleaf.forUser(req.query.user)
+    const project = await userView.getProject(projectId)
     const safeName = project.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || 'project'
     if (kind === 'zip') {
       const upstream = await overleaf.fetchProjectZip(projectId)
       return pipe(upstream, res, 'application/zip', `${safeName}.zip`)
     }
-    const last = getLastCompile(projectId)
-    if (!last?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
-    const upstream = await overleaf.fetchOutput(last.pdfUrlPath)
-    return pipe(upstream, res, 'application/pdf', `${safeName}.pdf`)
+    if (!(await compiles.get(projectId))?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
+    // Compiles again if the compile service no longer has the PDF
+    const { response } = await fetchLastPdf(userView, compiles, project)
+    return pipe(response, res, 'application/pdf', `${safeName}.pdf`)
   } catch (err) {
     console.error(err)
     if (!res.headersSent) res.status(500).send('Download failed')
