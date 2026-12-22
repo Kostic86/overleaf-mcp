@@ -3,6 +3,7 @@
 // uses. Nothing here changes Overleaf data.
 
 import { readFile, statfs } from 'node:fs/promises'
+import { t, N } from './i18n.js'
 
 const TEXLIVE_CACHE_MS = 60 * 60 * 1000
 // Compile folder for the test document. Overleaf serves output files only
@@ -15,15 +16,15 @@ export function serviceList(config) {
   const internal = port => `http://127.0.0.1:${port}`
   return [
     { key: 'web', name: 'Web', url: config.webUrl },
-    { key: 'real-time', name: 'Echtzeit (Editor)', url: internal(3026) },
+    { key: 'real-time', name: N('Echtzeit (Editor)'), url: internal(3026) },
     { key: 'document-updater', name: 'Document Updater', url: config.docUpdaterUrl },
     { key: 'docstore', name: 'Docstore', url: config.docstoreUrl },
     { key: 'filestore', name: 'Filestore', url: config.filestoreUrl },
-    { key: 'clsi', name: 'Kompilieren (CLSI)', url: config.clsiUrl },
+    { key: 'clsi', name: N('Kompilieren (CLSI)'), url: config.clsiUrl },
     { key: 'chat', name: 'Chat', url: config.chatUrl },
-    { key: 'project-history', name: 'Projekt-Verlauf', url: config.projectHistoryUrl },
-    { key: 'history-v1', name: 'Verlaufsspeicher', url: internal(3100) },
-    { key: 'notifications', name: 'Benachrichtigungen', url: internal(3042) },
+    { key: 'project-history', name: N('Projekt-Verlauf'), url: config.projectHistoryUrl },
+    { key: 'history-v1', name: N('Verlaufsspeicher'), url: internal(3100) },
+    { key: 'notifications', name: N('Benachrichtigungen'), url: internal(3042) },
   ]
 }
 
@@ -63,15 +64,15 @@ export function backupWarnings(backups, now = new Date(), maxAgeHours = 36) {
   if (!backups || backups.missing) return []
   const warnings = []
   if (backups.lastRun?.status === 'failed') {
-    warnings.push(`Das letzte Backup ist fehlgeschlagen: ${backups.lastRun.error || 'unbekannter Fehler'}`)
+    warnings.push(t('Das letzte Backup ist fehlgeschlagen: {error}', { error: backups.lastRun.error || t('unbekannter Fehler') }))
   }
   const newest = backups.backups?.[0]
   if (!newest) {
-    warnings.push('Es gibt noch kein vollständiges Backup.')
+    warnings.push(t('Es gibt noch kein vollständiges Backup.'))
   } else {
     const at = newest.startedAt ? new Date(newest.startedAt) : backupDate(newest.name)
     if (at && now - at > maxAgeHours * 3600 * 1000) {
-      warnings.push(`Das neueste Backup ist älter als ${maxAgeHours} Stunden.`)
+      warnings.push(t('Das neueste Backup ist älter als {hours} Stunden.', { hours: maxAgeHours }))
     }
   }
   return warnings
@@ -133,7 +134,7 @@ export class StatusService {
     if (!version) {
       try {
         version = (await readFile(this.config.overleafVersionFile, 'utf8')).trim() || null
-        source = version ? 'config/version des Toolkits' : null
+        source = version ? N('config/version des Toolkits') : null
       } catch {
         // Not mounted
       }
@@ -188,15 +189,15 @@ export class StatusService {
     // Remove the compile folder again
     await fetch(base, { method: 'DELETE', signal: AbortSignal.timeout(10000) }).catch(() => {})
     if (compile.status !== 'success') throw new Error(`Testdokument: ${compile.status}`)
-    if (!parsed) throw new Error('Version nicht im Log gefunden')
+    if (!parsed) throw new Error(N('Version nicht im Log gefunden'))
     this.texCache = { at: Date.now(), value: parsed }
     return parsed
   }
 
   async disks() {
     const paths = [
-      { label: 'Docker-Speicher (Container dieses Servers)', path: '/' },
-      { label: 'Backup-Ordner', path: this.config.backupDir },
+      { label: N('Docker-Speicher (Container dieses Servers)'), path: '/' },
+      { label: N('Backup-Ordner'), path: this.config.backupDir },
     ]
     const result = []
     for (const { label, path } of paths) {
@@ -264,33 +265,33 @@ export class StatusService {
       .next()
     if (project) {
       const id = project._id.toString()
-      await add('Interne Web-API (Zugangsdaten WEB_API_PASSWORD)', async () => {
+      await add(N('Interne Web-API (Zugangsdaten WEB_API_PASSWORD)'), async () => {
         const res = await fetch(`${config.webUrl}/project/${id}/details`, {
           headers: { Authorization: overleaf._webAuth() },
           signal: AbortSignal.timeout(5000),
         })
-        if (res.status === 401) throw new Error('HTTP 401: WEB_API_USER oder WEB_API_PASSWORD passt nicht')
+        if (res.status === 401) throw new Error(N('HTTP 401: WEB_API_USER oder WEB_API_PASSWORD passt nicht'))
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return 'angemeldet'
+        return N('angemeldet')
       })
-      await add('Docstore: Projekt lesen', async () => {
+      await add(N('Docstore: Projekt lesen'), async () => {
         const res = await fetch(`${config.docstoreUrl}/project/${id}/doc-deleted`, { signal: AbortSignal.timeout(5000) })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return 'ok'
       })
-      await add('Projekt-Verlauf: Version lesen', async () => {
+      await add(N('Projekt-Verlauf: Version lesen'), async () => {
         const version = await overleaf.getCurrentVersion(id)
         return `Version ${version}`
       })
-      await add('Chat: Nachrichten lesen', async () => {
+      await add(N('Chat: Nachrichten lesen'), async () => {
         const res = await fetch(`${config.chatUrl}/project/${id}/messages?limit=1`, { signal: AbortSignal.timeout(5000) })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return 'ok'
       })
     } else {
-      checks.push({ name: 'Projekt-APIs', ok: true, ms: 0, detail: 'übersprungen: noch kein Projekt' })
+      checks.push({ name: N('Projekt-APIs'), ok: true, ms: 0, detail: N('übersprungen: noch kein Projekt') })
     }
-    await add('Kompilieren (Testdokument)', async () => {
+    await add(N('Kompilieren (Testdokument)'), async () => {
       const tex = await this.texLive({ refresh: true })
       return tex.line
     })

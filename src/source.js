@@ -3,6 +3,7 @@
 // so set SOURCE_URL to the repository of your version.
 
 import { readFileSync } from 'node:fs'
+import { t } from './i18n.js'
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -29,5 +30,5 @@ export function sourceUrl(value) {
 }
 
 export function sourceFooter(url = DEFAULT_SOURCE_URL) {
-  return `<footer class="source">overleaf-mcp ${escapeHtml(VERSION)} · freie Software unter der <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener">AGPL-3.0</a> · <a href="${escapeHtml(url)}" rel="noopener">Quellcode</a> · nicht von Overleaf</footer>`
+  return `<footer class="source">overleaf-mcp ${escapeHtml(VERSION)} · ${t('freie Software unter der <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener">AGPL-3.0</a>')} · <a href="${escapeHtml(url)}" rel="noopener">${t('Quellcode')}</a> · ${t('nicht von Overleaf')}</footer>`
 }

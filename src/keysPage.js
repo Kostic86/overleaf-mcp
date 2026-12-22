@@ -9,6 +9,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
 import { sourceFooter } from './source.js'
+import { lang, locale, t, N } from './i18n.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
 const PAGE_PATH = '/mcp/keys'
@@ -76,8 +77,8 @@ export function baseUrl(req, config) {
 }
 
 export function formatDate(date, config) {
-  if (!date) return 'noch nie'
-  return new Date(date).toLocaleString('de-DE', {
+  if (!date) return t('noch nie')
+  return new Date(date).toLocaleString(locale(), {
     timeZone: config.displayTimeZone,
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -87,50 +88,50 @@ export function formatDate(date, config) {
 function copyField(value, label) {
   return `<div class="copy">
     <code>${escapeHtml(value)}</code>
-    <button type="button" data-copy="${escapeHtml(value)}" aria-label="${escapeHtml(label)} kopieren">Kopieren</button>
+    <button type="button" data-copy="${escapeHtml(value)}" aria-label="${escapeHtml(t('{label} kopieren', { label }))}">${t('Kopieren')}</button>
   </div>`
 }
 
 const TOOL_LABELS = {
-  list_projects: 'Projekte aufgelistet',
-  list_files: 'Dateien aufgelistet',
-  read_file: 'Datei gelesen',
-  search_project: 'Projekt durchsucht',
-  write_file: 'Datei geschrieben',
-  edit_file: 'Datei bearbeitet',
-  upload_file: 'Datei hochgeladen',
-  delete_file: 'Datei gelöscht',
-  trash_project: 'Projekt in den Papierkorb',
-  restore_project: 'Projekt wiederhergestellt',
-  create_project: 'Projekt angelegt',
-  set_main_document: 'Hauptdokument gesetzt',
-  compile: 'Kompiliert',
-  view_pdf: 'PDF angesehen',
-  read_chat: 'Chat gelesen',
-  post_chat_message: 'Chat-Nachricht geschrieben',
-  get_compile_log: 'Kompilier-Log gelesen',
-  get_download_link: 'Download-Link erzeugt',
-  list_history: 'Verlauf angesehen',
-  read_file_version: 'Alte Fassung gelesen',
-  diff_file: 'Unterschiede angesehen',
-  restore_file: 'Alte Fassung wiederhergestellt',
-  label_version: 'Version benannt',
-  word_count: 'Wörter gezählt',
-  move_file: 'Datei verschoben',
-  rename_project: 'Projekt umbenannt',
-  copy_project: 'Projekt kopiert',
-  add_reference: 'Literatur eingetragen',
+  list_projects: N('Projekte aufgelistet'),
+  list_files: N('Dateien aufgelistet'),
+  read_file: N('Datei gelesen'),
+  search_project: N('Projekt durchsucht'),
+  write_file: N('Datei geschrieben'),
+  edit_file: N('Datei bearbeitet'),
+  upload_file: N('Datei hochgeladen'),
+  delete_file: N('Datei gelöscht'),
+  trash_project: N('Projekt in den Papierkorb'),
+  restore_project: N('Projekt wiederhergestellt'),
+  create_project: N('Projekt angelegt'),
+  set_main_document: N('Hauptdokument gesetzt'),
+  compile: N('Kompiliert'),
+  view_pdf: N('PDF angesehen'),
+  read_chat: N('Chat gelesen'),
+  post_chat_message: N('Chat-Nachricht geschrieben'),
+  get_compile_log: N('Kompilier-Log gelesen'),
+  get_download_link: N('Download-Link erzeugt'),
+  list_history: N('Verlauf angesehen'),
+  read_file_version: N('Alte Fassung gelesen'),
+  diff_file: N('Unterschiede angesehen'),
+  restore_file: N('Alte Fassung wiederhergestellt'),
+  label_version: N('Version benannt'),
+  word_count: N('Wörter gezählt'),
+  move_file: N('Datei verschoben'),
+  rename_project: N('Projekt umbenannt'),
+  copy_project: N('Projekt kopiert'),
+  add_reference: N('Literatur eingetragen'),
 }
 
 export function toolLabel(tool) {
-  return TOOL_LABELS[tool] || tool
+  return TOOL_LABELS[tool] ? t(TOOL_LABELS[tool]) : tool
 }
 
 /** Short text for the arguments of a logged call, e.g. "main.tex → old/main.tex". */
 export function argsText(args = {}) {
   const parts = []
   if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
-  else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || 'jetzt'}`)
+  else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || t('jetzt')}`)
   for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'bib_file', 'query']) {
     if (args[key]) parts.push(args[key])
   }
@@ -140,7 +141,7 @@ export function argsText(args = {}) {
 
 /** Table of logged tool calls, shared with the admin pages. */
 export function usageTable(entries, config, { showUser = false, users = new Map() } = {}) {
-  if (!entries.length) return '<p class="muted">Noch keine Aufrufe.</p>'
+  if (!entries.length) return `<p class="muted">${t('Noch keine Aufrufe.')}</p>`
   const rows = entries
     .map(e => {
       const user = users.get(String(e.userId))
@@ -148,27 +149,27 @@ export function usageTable(entries, config, { showUser = false, users = new Map(
       return `<tr${e.ok ? '' : ' class="failed"'}>
         <td data-sort="${new Date(e.at).toISOString()}">${escapeHtml(formatDate(e.at, config))}</td>
         ${showUser ? `<td>${escapeHtml(user ? user.email : String(e.userId))}</td>` : ''}
-        <td>${escapeHtml(e.keyName || '')}</td>
+        <td>${escapeHtml(e.keyId === 'server-token' ? t('Server-Token') : e.keyName || '')}</td>
         <td>${escapeHtml(toolLabel(e.tool))}<div class="small muted"><code>${escapeHtml(e.tool)}</code></div></td>
         <td>${escapeHtml(project)}<div class="small muted">${escapeHtml(argsText(e.args))}</div></td>
-        <td>${e.ok ? '<span class="ok-mark">OK</span>' : `<span class="err-mark">Fehler</span><div class="small muted">${escapeHtml(e.error || '')}</div>`}</td>
+        <td>${e.ok ? '<span class="ok-mark">OK</span>' : `<span class="err-mark">${t('Fehler')}</span><div class="small muted">${escapeHtml(e.error || '')}</div>`}</td>
       </tr>`
     })
     .join('')
   return `<div class="scroll"><table class="usage">
-    <thead><tr><th>Zeit</th>${showUser ? '<th>Konto</th>' : ''}<th>Schlüssel</th><th>Aktion</th><th>Projekt</th><th>Ergebnis</th></tr></thead>
+    <thead><tr><th>${t('Zeit')}</th>${showUser ? `<th>${t('Konto')}</th>` : ''}<th>${t('Schlüssel')}</th><th>${t('Aktion')}</th><th>${t('Projekt')}</th><th>${t('Ergebnis')}</th></tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`
 }
 
 function expiryText(key, config) {
-  if (!key.expiresAt) return 'unbegrenzt'
+  if (!key.expiresAt) return t('unbegrenzt')
   const date = escapeHtml(formatDate(key.expiresAt, config))
-  return isExpired(key) ? `<span class="err-mark">abgelaufen</span> ${date}` : `bis ${date}`
+  return isExpired(key) ? `<span class="err-mark">${t('abgelaufen')}</span> ${date}` : t('bis {date}', { date })
 }
 
 function scopeCell(key, projectNames) {
-  const names = (key.projectIds || []).map(id => projectNames.get(String(id)) || 'nicht mehr verfügbares Projekt')
+  const names = (key.projectIds || []).map(id => projectNames.get(String(id)) || t('nicht mehr verfügbares Projekt'))
   return `${escapeHtml(describeScope(key))}${
     names.length ? `<div class="small muted">${names.map(escapeHtml).join(', ')}</div>` : ''
   }`
@@ -177,7 +178,7 @@ function scopeCell(key, projectNames) {
 function renderPage({ req, config, user, keys, projects = [], usage = [], usageDays = 0, serverToken, newKey, message, error, nonce }) {
   const base = baseUrl(req, config)
   const token = formToken(config, user._id)
-  const keyOrPlaceholder = newKey || 'DEIN-SCHLÜSSEL'
+  const keyOrPlaceholder = newKey || t('DEIN-SCHLÜSSEL')
   const connectorUrl = `${base}/mcp/${keyOrPlaceholder}`
   const claudeCode = `claude mcp add --transport http overleaf ${base}/mcp --header "Authorization: Bearer ${keyOrPlaceholder}"`
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
@@ -186,29 +187,28 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
     ? projects
         .map(
           p => `<label class="choice"><input type="checkbox" name="projects" value="${escapeHtml(p.id)}"> ${escapeHtml(p.name)}${
-            p.access === 'readOnly' ? ' <span class="muted small">(nur Lesezugriff)</span>' : ''
+            p.access === 'readOnly' ? ` <span class="muted small">${t('(nur Lesezugriff)')}</span>` : ''
           }</label>`
         )
         .join('')
-    : '<p class="muted">Du hast noch keine Projekte.</p>'
+    : `<p class="muted">${t('Du hast noch keine Projekte.')}</p>`
   const expiryOptions = EXPIRY_CHOICES.map(
-    d => `<option value="${d}"${d === 0 ? ' selected' : ''}>${d ? `${d} Tage` : 'unbegrenzt'}</option>`
+    d => `<option value="${d}"${d === 0 ? ' selected' : ''}>${d ? t('{n} Tage', { n: d }) : t('unbegrenzt')}</option>`
   ).join('')
 
   const urlField = newKey
-    ? copyField(connectorUrl, 'Adresse')
-    : `<code>${escapeHtml(connectorUrl)}</code> (erst einen Schlüssel erstellen)`
-  const notEnabled = app => `<p>Auf diesem Server ist die Verbindung über ${app} nicht freigeschaltet
-        (<code>ALLOW_TOKEN_IN_PATH</code>). Frag die Person, die Overleaf betreibt.</p>`
+    ? copyField(connectorUrl, t('Adresse'))
+    : `<code>${escapeHtml(connectorUrl)}</code> ${t('(erst einen Schlüssel erstellen)')}`
+  const notEnabled = app => `<p>${t('Auf diesem Server ist die Verbindung über {app} nicht freigeschaltet (<code>ALLOW_TOKEN_IN_PATH</code>). Frag die Person, die Overleaf betreibt.', { app })}</p>`
 
   const claudeAi = config.allowTokenInPath
     ? `<ol>
-        <li>Öffne in claude.ai <strong>Einstellungen → Connectors</strong>.</li>
-        <li>Klicke auf <strong>Benutzerdefinierten Connector hinzufügen</strong>.</li>
+        <li>${t('Öffne in claude.ai <strong>Einstellungen → Connectors</strong>.')}</li>
+        <li>${t('Klicke auf <strong>Benutzerdefinierten Connector hinzufügen</strong>.')}</li>
         <li>Name: <code>Overleaf</code></li>
         <li>URL: ${urlField}</li>
-        <li>Die Felder unter „Erweiterte Einstellungen“ leer lassen und <strong>Hinzufügen</strong> klicken.</li>
-        <li>In einem Chat über das Werkzeug-Menü unten im Eingabefeld <strong>Overleaf</strong> einschalten.</li>
+        <li>${t('Die Felder unter „Erweiterte Einstellungen“ leer lassen und <strong>Hinzufügen</strong> klicken.')}</li>
+        <li>${t('In einem Chat über das Werkzeug-Menü unten im Eingabefeld <strong>Overleaf</strong> einschalten.')}</li>
       </ol>`
     : notEnabled('claude.ai')
 
@@ -216,30 +216,27 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
   // ChatGPT" (Plugins page, December 2026). ChatGPT's menus are in English.
   const chatGpt = config.allowTokenInPath
     ? `<ol>
-        <li>Öffne <strong>chatgpt.com/plugins</strong> im Browser.</li>
-        <li>Klicke auf den <strong>Plus-Knopf</strong> und dann auf <strong>Add custom MCP server</strong>.</li>
-        <li>Name: <code>Overleaf</code>, Beschreibung z. B. <code>Overleaf-Projekte lesen, bearbeiten und kompilieren</code></li>
-        <li>Unter <strong>Connection</strong> diese URL eintragen: ${urlField}</li>
-        <li>Authentifizierung: <strong>keine</strong> (No authentication) – der Schlüssel steckt schon in der URL.</li>
-        <li>Den Haken bei <strong>I understand and want to continue</strong> setzen und <strong>Create as a plugin</strong> klicken.
-          ChatGPT zeigt dann die Werkzeuge des Servers an.</li>
-        <li>Im Chat <strong>@</strong> tippen und <strong>Overleaf</strong> auswählen. Vor Änderungen fragt ChatGPT nach deiner Bestätigung.</li>
+        <li>${t('Öffne <strong>chatgpt.com/plugins</strong> im Browser.')}</li>
+        <li>${t('Klicke auf den <strong>Plus-Knopf</strong> und dann auf <strong>Add custom MCP server</strong>.')}</li>
+        <li>${t('Name: <code>Overleaf</code>, Beschreibung z. B. <code>Overleaf-Projekte lesen, bearbeiten und kompilieren</code>')}</li>
+        <li>${t('Unter <strong>Connection</strong> diese URL eintragen: {url}', { url: urlField })}</li>
+        <li>${t('Authentifizierung: <strong>keine</strong> (No authentication) – der Schlüssel steckt schon in der URL.')}</li>
+        <li>${t('Den Haken bei <strong>I understand and want to continue</strong> setzen und <strong>Create as a plugin</strong> klicken. ChatGPT zeigt dann die Werkzeuge des Servers an.')}</li>
+        <li>${t('Im Chat <strong>@</strong> tippen und <strong>Overleaf</strong> auswählen. Vor Änderungen fragt ChatGPT nach deiner Bestätigung.')}</li>
       </ol>
-      <p class="muted">Laut OpenAI gibt es eigene MCP-Server in ChatGPT Business, Enterprise und Edu, im Browser;
-      bei Business dürfen nur Admins und Owner sie anlegen. Fehlt bei dir der Punkt „Add custom MCP server“,
-      erlaubt dein ChatGPT-Tarif oder dein Arbeitsbereich das nicht.</p>`
+      <p class="muted">${t('Laut OpenAI gibt es eigene MCP-Server in ChatGPT Business, Enterprise und Edu, im Browser; bei Business dürfen nur Admins und Owner sie anlegen. Fehlt bei dir der Punkt „Add custom MCP server“, erlaubt dein ChatGPT-Tarif oder dein Arbeitsbereich das nicht.')}</p>`
     : notEnabled('ChatGPT')
 
   // The server token from config/overleaf-mcp.env, shown only to the account
   // it acts as. It is managed in the configuration, not here.
   const serverTokenRow = serverToken
     ? `<tr class="server-token">
-          <td>Server-Token</td>
+          <td>${t('Server-Token')}</td>
           <td><code>${escapeHtml(serverToken.hint)}…</code></td>
-          <td>bei der Installation</td>
-          <td>${serverToken.lastUsedAt ? escapeHtml(formatDate(serverToken.lastUsedAt, config)) : 'unbekannt'}</td>
-          <td>Lesen und ändern · alle Projekte<div class="small muted">unbegrenzt</div></td>
-          <td class="muted">auf dem Server</td>
+          <td>${t('bei der Installation')}</td>
+          <td>${serverToken.lastUsedAt ? escapeHtml(formatDate(serverToken.lastUsedAt, config)) : t('unbekannt')}</td>
+          <td>${t('Lesen und ändern · alle Projekte')}<div class="small muted">${t('unbegrenzt')}</div></td>
+          <td class="muted">${t('auf dem Server')}</td>
         </tr>`
     : ''
 
@@ -256,21 +253,21 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
             <form method="post" action="${PAGE_PATH}/revoke" class="revoke">
               <input type="hidden" name="form_token" value="${token}">
               <input type="hidden" name="id" value="${escapeHtml(k._id)}">
-              <button type="submit" class="danger">Widerrufen</button>
+              <button type="submit" class="danger">${t('Widerrufen')}</button>
             </form>
           </td>
         </tr>`
         )
         .join('')
-    : serverToken ? '' : '<tr><td colspan="6" class="muted">Noch keine Schlüssel.</td></tr>')
+    : serverToken ? '' : `<tr><td colspan="6" class="muted">${t('Noch keine Schlüssel.')}</td></tr>`)
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${lang()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
-<title>Claude und ChatGPT mit Overleaf verbinden</title>
+<title>${t('Claude und ChatGPT mit Overleaf verbinden')}</title>
 <style nonce="${nonce}">
   :root { --green: #138a07; --green-dark: #0b6a03; --red: #b42318; --text: #1b222c; --muted: #5d6879; --line: #d9dde3; --bg: #f4f5f6; }
   * { box-sizing: border-box; }
@@ -323,14 +320,12 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
 </head>
 <body>
 <header>
-  <strong>Overleaf × KI-Assistenten</strong>
-  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ' <a href="/mcp/admin/users">Alle Nutzer</a> ·' : ''} <a href="/project">Zurück zu Overleaf</a></span>
+  <strong>${t('Overleaf × KI-Assistenten')}</strong>
+  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ` <a href="/mcp/admin/users">${t('Alle Nutzer')}</a> ·` : ''} <a href="/project">${t('Zurück zu Overleaf')}</a></span>
 </header>
 <main>
-  <h1>Claude und ChatGPT mit Overleaf verbinden</h1>
-  <p class="muted">Mit einem persönlichen Schlüssel kann ein KI-Assistent deine Overleaf-Projekte lesen, bearbeiten
-  und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai, ChatGPT, Claude Code und anderen
-  Programmen, die MCP unterstützen.</p>
+  <h1>${t('Claude und ChatGPT mit Overleaf verbinden')}</h1>
+  <p class="muted">${t('Mit einem persönlichen Schlüssel kann ein KI-Assistent deine Overleaf-Projekte lesen, bearbeiten und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai, ChatGPT, Claude Code und anderen Programmen, die MCP unterstützen.')}</p>
 
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
   ${error ? `<div class="notice err">${escapeHtml(error)}</div>` : ''}
@@ -338,104 +333,91 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
   ${
     newKey
       ? `<section class="newkey">
-    <h2>Dein neuer Schlüssel</h2>
-    ${copyField(newKey, 'Schlüssel')}
-    <p class="warn">Er wird nur jetzt angezeigt. Richte die Verbindung gleich ein (Schritt 2 unten) –
-    die Anleitungen enthalten ihn schon.</p>
+    <h2>${t('Dein neuer Schlüssel')}</h2>
+    ${copyField(newKey, t('Schlüssel'))}
+    <p class="warn">${t('Er wird nur jetzt angezeigt. Richte die Verbindung gleich ein (Schritt 2 unten) – die Anleitungen enthalten ihn schon.')}</p>
   </section>`
       : ''
   }
 
   <section>
-    <h2><span class="step">1</span>Schlüssel erstellen</h2>
-    <p>Erstelle einen Schlüssel pro Gerät oder Programm. So kannst du einzelne später widerrufen.
-    Gib einem Schlüssel nur so viel, wie der Assistent braucht.</p>
+    <h2><span class="step">1</span>${t('Schlüssel erstellen')}</h2>
+    <p>${t('Erstelle einen Schlüssel pro Gerät oder Programm. So kannst du einzelne später widerrufen. Gib einem Schlüssel nur so viel, wie der Assistent braucht.')}</p>
     <form method="post" action="${PAGE_PATH}" class="create">
       <input type="hidden" name="form_token" value="${token}">
       <div class="row">
-        <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="Name, z. B. ChatGPT oder claude.ai" aria-label="Name des Schlüssels" required>
+        <input type="text" name="name" maxlength="${MAX_NAME_LENGTH}" placeholder="${t('Name, z. B. ChatGPT oder claude.ai')}" aria-label="${t('Name des Schlüssels')}" required>
       </div>
       <fieldset>
-        <legend>Was darf der Assistent?</legend>
-        <label class="choice"><input type="radio" name="access" value="write" checked> Lesen und ändern</label>
-        <label class="choice"><input type="radio" name="access" value="read"> Nur lesen <span class="muted small">(lesen, suchen, kompilieren, PDF ansehen – nichts ändern)</span></label>
+        <legend>${t('Was darf der Assistent?')}</legend>
+        <label class="choice"><input type="radio" name="access" value="write" checked> ${t('Lesen und ändern')}</label>
+        <label class="choice"><input type="radio" name="access" value="read"> ${t('Nur lesen')} <span class="muted small">${t('(lesen, suchen, kompilieren, PDF ansehen – nichts ändern)')}</span></label>
       </fieldset>
       <fieldset>
-        <legend>Welche Projekte?</legend>
-        <label class="choice"><input type="radio" name="scope" value="all" checked> Alle meine Projekte, auch künftige</label>
-        <label class="choice"><input type="radio" name="scope" value="some"> Nur die ausgewählten:</label>
+        <legend>${t('Welche Projekte?')}</legend>
+        <label class="choice"><input type="radio" name="scope" value="all" checked> ${t('Alle meine Projekte, auch künftige')}</label>
+        <label class="choice"><input type="radio" name="scope" value="some"> ${t('Nur die ausgewählten:')}</label>
         <div class="projects">${projectChoices}</div>
       </fieldset>
       <fieldset>
-        <legend>Wie lange?</legend>
-        <label>Gültig <select name="expires">${expiryOptions}</select></label>
+        <legend>${t('Wie lange?')}</legend>
+        <label>${t('Gültig')} <select name="expires">${expiryOptions}</select></label>
       </fieldset>
-      <button type="submit" class="primary">Schlüssel erstellen</button>
+      <button type="submit" class="primary">${t('Schlüssel erstellen')}</button>
     </form>
   </section>
 
   <section>
-    <h2><span class="step">2</span>Verbinden</h2>
-    <h3>In claude.ai (Browser, Desktop- und Handy-App)</h3>
+    <h2><span class="step">2</span>${t('Verbinden')}</h2>
+    <h3>${t('In claude.ai (Browser, Desktop- und Handy-App)')}</h3>
     ${claudeAi}
-    <h3>In ChatGPT</h3>
+    <h3>${t('In ChatGPT')}</h3>
     ${chatGpt}
-    <h3>In Claude Code (Terminal)</h3>
-    <p>Diesen Befehl einmal ausführen:</p>
-    ${newKey ? copyField(claudeCode, 'Befehl') : `<p><code>${escapeHtml(claudeCode)}</code></p>`}
-    ${newKey ? '' : '<p class="muted">Erstelle zuerst einen Schlüssel, dann steht er hier schon eingesetzt.</p>'}
+    <h3>${t('In Claude Code (Terminal)')}</h3>
+    <p>${t('Diesen Befehl einmal ausführen:')}</p>
+    ${newKey ? copyField(claudeCode, t('Befehl')) : `<p><code>${escapeHtml(claudeCode)}</code></p>`}
+    ${newKey ? '' : `<p class="muted">${t('Erstelle zuerst einen Schlüssel, dann steht er hier schon eingesetzt.')}</p>`}
   </section>
 
   <section>
-    <h2><span class="step">3</span>Ausprobieren</h2>
-    <p>Bitte Claude oder ChatGPT zum Beispiel:</p>
+    <h2><span class="step">3</span>${t('Ausprobieren')}</h2>
+    <p>${t('Bitte Claude oder ChatGPT zum Beispiel:')}</p>
     <ul class="examples">
-      <li>„Zeig mir meine Overleaf-Projekte.“</li>
-      <li>„Lies die Einleitung meines Papers und schlag Kürzungen vor.“</li>
-      <li>„Kompiliere das Projekt und behebe die Fehler.“</li>
+      <li>${t('„Zeig mir meine Overleaf-Projekte.“')}</li>
+      <li>${t('„Lies die Einleitung meines Papers und schlag Kürzungen vor.“')}</li>
+      <li>${t('„Kompiliere das Projekt und behebe die Fehler.“')}</li>
     </ul>
-    <p class="muted">Änderungen erscheinen sofort für alle, die das Projekt gerade offen haben, wie bei einer
-    Person, die mitschreibt. Im Versionsverlauf stehen sie als „via Git“.</p>
+    <p class="muted">${t('Änderungen erscheinen sofort für alle, die das Projekt gerade offen haben, wie bei einer Person, die mitschreibt. Im Versionsverlauf stehen sie als „via Git“.')}</p>
   </section>
 
   <section>
-    <h2>Deine Schlüssel</h2>
+    <h2>${t('Deine Schlüssel')}</h2>
     <div class="scroll"><table class="keys">
-      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Rechte</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>${t('Erkennung')}</th><th>${t('Erstellt')}</th><th>${t('Zuletzt benutzt')}</th><th>${t('Rechte')}</th><th></th></tr></thead>
       <tbody>${keyRows}</tbody>
     </table></div>
-    <p class="muted">Höchstens ${MAX_KEYS_PER_USER} Schlüssel. Ein widerrufener Schlüssel funktioniert sofort nicht mehr.</p>
-    ${serverToken ? `<p class="muted">Der <strong>Server-Token</strong> gehört zur Installation und arbeitet mit deinem Konto.
-    Er steht in <code>config/overleaf-mcp.env</code> (<code>MCP_TOKEN</code>) und lässt sich nur dort ändern; danach
-    <code>bin/docker-compose up -d --force-recreate overleaf-mcp</code> im Toolkit-Ordner. Für den Alltag sind
-    persönliche Schlüssel besser, weil du sie hier einzeln widerrufen kannst.
-    „Zuletzt benutzt“ zählt erst seit dem letzten Neustart des Servers.</p>` : ''}
+    <p class="muted">${t('Höchstens {n} Schlüssel. Ein widerrufener Schlüssel funktioniert sofort nicht mehr.', { n: MAX_KEYS_PER_USER })}</p>
+    ${serverToken ? `<p class="muted">${t('Der <strong>Server-Token</strong> gehört zur Installation und arbeitet mit deinem Konto. Er steht in <code>config/overleaf-mcp.env</code> (<code>MCP_TOKEN</code>) und lässt sich nur dort ändern; danach <code>bin/docker-compose up -d --force-recreate overleaf-mcp</code> im Toolkit-Ordner. Für den Alltag sind persönliche Schlüssel besser, weil du sie hier einzeln widerrufen kannst. „Zuletzt benutzt“ zählt erst seit dem letzten Neustart des Servers.')}</p>` : ''}
   </section>
 
   <section>
-    <h2>Was deine Assistenten getan haben</h2>
+    <h2>${t('Was deine Assistenten getan haben')}</h2>
     ${
       usageDays
-        ? `<p class="muted">Die letzten Aufrufe über deine Schlüssel. Gespeichert werden Zeit, Schlüssel, Aktion,
-    Projekt und Dateiname, keine Inhalte. Einträge werden nach ${usageDays} Tagen gelöscht.
-    Siehst du hier etwas, das du nicht warst, widerrufe den Schlüssel.</p>
+        ? `<p class="muted">${t('Die letzten Aufrufe über deine Schlüssel. Gespeichert werden Zeit, Schlüssel, Aktion, Projekt und Dateiname, keine Inhalte. Einträge werden nach {days} Tagen gelöscht. Siehst du hier etwas, das du nicht warst, widerrufe den Schlüssel.', { days: usageDays })}</p>
     ${usageTable(usage, config)}`
-        : '<p class="muted">Auf diesem Server ist das Protokoll abgeschaltet.</p>'
+        : `<p class="muted">${t('Auf diesem Server ist das Protokoll abgeschaltet.')}</p>`
     }
   </section>
 
   <section>
-    <h2>Gut zu wissen</h2>
+    <h2>${t('Gut zu wissen')}</h2>
     <ul>
-      <li>Ein Schlüssel mit „Lesen und ändern“ für alle Projekte ist so viel wert wie dein Passwort: Wer ihn hat,
-      kann deine Projekte lesen, ändern und Dateien löschen. Gib ihn nicht weiter. Hast du ihn verloren oder
-      versehentlich geteilt, widerrufe ihn hier.</li>
-      <li>Ein Schlüssel „Nur lesen“ zeigt dem Assistenten keine Werkzeuge zum Ändern, und der Server lehnt Änderungen
-      damit auch sonst ab. Ein Schlüssel für ausgewählte Projekte sieht nur diese und kann keine neuen anlegen.</li>
-      <li>Der Assistent sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch er nur lesen.</li>
-      <li>Archivierte und gelöschte Projekte zeigt er nur auf Nachfrage.</li>
-      <li>Andere MCP-Programme verbinden sich mit <code>${escapeHtml(base)}/mcp</code> (Streamable HTTP) und dem Header
-      <code>Authorization: Bearer &lt;Schlüssel&gt;</code>, oder mit der Adresse samt Schlüssel wie oben.</li>
+      <li>${t('Ein Schlüssel mit „Lesen und ändern“ für alle Projekte ist so viel wert wie dein Passwort: Wer ihn hat, kann deine Projekte lesen, ändern und Dateien löschen. Gib ihn nicht weiter. Hast du ihn verloren oder versehentlich geteilt, widerrufe ihn hier.')}</li>
+      <li>${t('Ein Schlüssel „Nur lesen“ zeigt dem Assistenten keine Werkzeuge zum Ändern, und der Server lehnt Änderungen damit auch sonst ab. Ein Schlüssel für ausgewählte Projekte sieht nur diese und kann keine neuen anlegen.')}</li>
+      <li>${t('Der Assistent sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch er nur lesen.')}</li>
+      <li>${t('Archivierte und gelöschte Projekte zeigt er nur auf Nachfrage.')}</li>
+      <li>${t('Andere MCP-Programme verbinden sich mit <code>{url}</code> (Streamable HTTP) und dem Header <code>Authorization: Bearer &lt;Schlüssel&gt;</code>, oder mit der Adresse samt Schlüssel wie oben.', { url: `${escapeHtml(base)}/mcp` })}</li>
     </ul>
   </section>
 </main>
@@ -445,7 +427,7 @@ ${sourceFooter(config.sourceUrl)}
     button.addEventListener('click', function () {
       navigator.clipboard.writeText(button.dataset.copy).then(function () {
         var label = button.textContent
-        button.textContent = 'Kopiert'
+        button.textContent = ${JSON.stringify(t('Kopiert'))}
         setTimeout(function () { button.textContent = label }, 1500)
       })
     })
@@ -458,7 +440,7 @@ ${sourceFooter(config.sourceUrl)}
   })
   document.querySelectorAll('form.revoke').forEach(function (form) {
     form.addEventListener('submit', function (event) {
-      if (!confirm('Diesen Schlüssel widerrufen? Verbindungen, die ihn nutzen, hören sofort auf zu funktionieren.')) {
+      if (!confirm(${JSON.stringify(t('Diesen Schlüssel widerrufen? Verbindungen, die ihn nutzen, hören sofort auf zu funktionieren.'))})) {
         event.preventDefault()
       }
     })
@@ -490,7 +472,7 @@ export async function keyOptions(body, scopedOverleaf) {
     const chosen = [].concat(body.projects || []).map(String)
     const mine = new Set((await scopedOverleaf.listProjects({ includeArchived: true })).map(p => p.id))
     projectIds = chosen.filter(id => mine.has(id))
-    if (projectIds.length !== chosen.length) throw new KeyError('Eines der Projekte gibt es nicht mehr. Lade die Seite neu.')
+    if (projectIds.length !== chosen.length) throw new KeyError(t('Eines der Projekte gibt es nicht mehr. Lade die Seite neu.'))
   }
   return { readOnly, projectIds, expiresInDays }
 }
@@ -547,7 +529,7 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
   }
 
   router.get('/', async (req, res) => {
-    const message = req.query.revoked === '1' ? 'Schlüssel widerrufen.' : undefined
+    const message = req.query.revoked === '1' ? t('Schlüssel widerrufen.') : undefined
     await show(req, res, { message })
   })
 

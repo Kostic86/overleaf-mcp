@@ -6,6 +6,7 @@
 // more than its user.
 
 import { createHash, randomBytes } from 'node:crypto'
+import { t } from './i18n.js'
 import { ObjectId } from 'mongodb'
 
 const COLLECTION = 'mcpAccessKeys'
@@ -46,16 +47,16 @@ export class KeyStore {
   async create(userId, name, { readOnly = false, projectIds = null, expiresInDays = 0 } = {}) {
     const count = await this.keys.countDocuments({ userId })
     if (count >= MAX_KEYS_PER_USER) {
-      throw new KeyError(`Du hast schon ${MAX_KEYS_PER_USER} Schlüssel. Widerrufe zuerst einen.`)
+      throw new KeyError(t('Du hast schon {n} Schlüssel. Widerrufe zuerst einen.', { n: MAX_KEYS_PER_USER }))
     }
     if (projectIds) {
-      if (projectIds.length === 0) throw new KeyError('Wähle mindestens ein Projekt aus.')
+      if (projectIds.length === 0) throw new KeyError(t('Wähle mindestens ein Projekt aus.'))
       if (projectIds.length > MAX_PROJECTS_PER_KEY) {
-        throw new KeyError(`Höchstens ${MAX_PROJECTS_PER_KEY} Projekte pro Schlüssel.`)
+        throw new KeyError(t('Höchstens {n} Projekte pro Schlüssel.', { n: MAX_PROJECTS_PER_KEY }))
       }
     }
     const days = Number(expiresInDays) || 0
-    if (!EXPIRY_CHOICES.includes(days)) throw new KeyError('Ungültige Gültigkeitsdauer.')
+    if (!EXPIRY_CHOICES.includes(days)) throw new KeyError(t('Ungültige Gültigkeitsdauer.'))
     const now = new Date()
     const key = PREFIX + randomBytes(32).toString('hex')
     await this.keys.insertOne({
@@ -137,9 +138,9 @@ export function isExpired(key, now = new Date()) {
 
 /** Short German description of a key's limits, e.g. "Nur lesen · 2 Projekte". */
 export function describeScope(key) {
-  const parts = [key.readOnly ? 'Nur lesen' : 'Lesen und ändern']
+  const parts = [key.readOnly ? t('Nur lesen') : t('Lesen und ändern')]
   const count = key.projectIds?.length || 0
-  parts.push(count ? (count === 1 ? '1 Projekt' : `${count} Projekte`) : 'alle Projekte')
+  parts.push(count ? (count === 1 ? t('1 Projekt') : t('{n} Projekte', { n: count })) : t('alle Projekte'))
   return parts.join(' · ')
 }
 

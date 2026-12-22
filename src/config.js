@@ -9,6 +9,7 @@ function required(name) {
 }
 
 import { sourceUrl } from './source.js'
+import { languageSetting } from './i18n.js'
 
 function trimSlash(url) {
   return url.replace(/\/+$/, '')
@@ -49,6 +50,9 @@ export function loadConfig() {
     // Repository the pages link to as the source code (AGPL). Point it at
     // your own repository if you run a changed version.
     sourceUrl: sourceUrl(process.env.SOURCE_URL),
+    // Language of the web pages: auto (each browser's language, German or
+    // English, English otherwise), de or en
+    uiLanguage: languageSetting(process.env.UI_LANGUAGE),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

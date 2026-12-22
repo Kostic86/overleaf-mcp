@@ -17,6 +17,7 @@ import { statusRoutes } from './statusPage.js'
 import { StatusService } from './status.js'
 import { UsageLog, instrumentServer } from './usage.js'
 import { VERSION } from './source.js'
+import { languageMiddleware } from './i18n.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -200,12 +201,12 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
 
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
-  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
+  app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
 }
 const status = new StatusService(config, overleaf)
 if (config.adminPage) {
   const extraRoutes = [statusRoutes({ config, status })]
-  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
+  app.use('/mcp/admin', languageMiddleware(config.uiLanguage), adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
   if (config.selfCheck) status.startBackground()
 }
 
