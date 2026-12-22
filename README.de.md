@@ -17,7 +17,7 @@ Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
 bei einer Person, die mitschreibt. Umgekehrt liest der Server immer den
 aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
 
-Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
+Getestet mit Overleaf CE 6.3.4 und 6.4.0 (Overleaf Toolkit).
 
 ## Werkzeuge
 

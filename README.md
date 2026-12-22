@@ -23,7 +23,7 @@ Community Edition lacks. Overleaf itself stays the official, unmodified image.
   admin rights, revoking keys), a log of all MCP calls, a status page with a
   self-check, and daily backups.
 
-Tested with Overleaf CE 6.3.4 (Toolkit 6.3.4). The web pages are in German;
+Tested with Overleaf CE 6.3.4 and 6.4.0 (Overleaf Toolkit). The web pages are in German;
 the MCP tools, their descriptions and error messages are in English.
 
 ![Personal keys page](docs/keys.png)
