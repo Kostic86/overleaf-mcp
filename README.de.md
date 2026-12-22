@@ -17,7 +17,12 @@ Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
 bei einer Person, die mitschreibt. Umgekehrt liest der Server immer den
 aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
 
-Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
+Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4). Die Webseiten gibt es
+auf Deutsch und Englisch: Jede Person sieht die Sprache ihres Browsers (bei
+anderen Sprachen Englisch). `UI_LANGUAGE=de` in `config/overleaf-mcp.env` legt
+Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
+
+![Seite für persönliche Schlüssel](docs/keys.de.png)
 
 ## Werkzeuge
 
@@ -235,6 +240,8 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
 
 ## Verwaltung für Admins
 
+![KI-Nutzung](docs/usage.de.png)
+
 Overleaf Community Edition hat keine Nutzer- und Projektlisten; das gibt es
 nur in Server Pro. Der MCP-Server bringt deshalb unter
 `https://tex.example.org/mcp/admin` eigene Seiten mit:
@@ -284,6 +291,8 @@ wundert, sieht auf `/mcp/keys`, was mit den eigenen Schlüsseln passiert ist.
 Admins sehen alles unter `/mcp/admin/usage`.
 
 ### Statusseite und Selbsttest
+
+![Statusseite](docs/status.de.png)
 
 Der Selbsttest prüft nur lesend, ob die internen Schnittstellen, die der
 MCP-Server benutzt, noch so antworten wie erwartet: alle Dienste, MongoDB,

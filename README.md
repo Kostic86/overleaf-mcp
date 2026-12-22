@@ -23,8 +23,9 @@ Community Edition lacks. Overleaf itself stays the official, unmodified image.
   admin rights, revoking keys), a log of all MCP calls, a status page with a
   self-check, and daily backups.
 
-Tested with Overleaf CE 6.3.4 (Toolkit 6.3.4). The web pages are in German;
-the MCP tools, their descriptions and error messages are in English.
+Tested with Overleaf CE 6.3.4 (Toolkit 6.3.4). The web pages are in English
+and German: each visitor gets their browser's language (English for any other),
+or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 
 ![Personal keys page](docs/keys.png)
 
@@ -417,6 +418,7 @@ All settings go into `config/overleaf-mcp.env`; see
 | `ADMIN_PAGE` | `true` | Admin pages at `/mcp/admin` |
 | `USAGE_LOG_DAYS` | `90` | Days to keep the usage log, `0` = off |
 | `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
+| `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
 | `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
 
