@@ -26,6 +26,7 @@ import {
   usageTable,
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
+import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
 import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
@@ -35,6 +36,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 // Extra pages (status, backups) register here so the menu shows them
 const extraNav = []
+let footerUrl = DEFAULT_SOURCE_URL
 export function addAdminNavItem(item) {
   extraNav.push(item)
 }
@@ -136,6 +138,8 @@ const STYLE = `
   header nav a { text-decoration: none; padding: 4px 10px; border-radius: 6px; }
   header nav a[aria-current=page] { background: rgba(255,255,255,.16); }
   main { max-width: 1240px; margin: 0 auto; padding: 24px; }
+  footer.source { max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; color: #5d6879; font-size: 13px; }
+  footer.source a { color: inherit; }
   section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
   h1 { font-size: 26px; margin: 0 0 16px; }
   h2 { font-size: 18px; margin: 0 0 12px; }
@@ -288,6 +292,7 @@ export function layout({ title, admin, nonce, active, body }) {
 <main>
 ${body}
 </main>
+${sourceFooter(footerUrl)}
 <script nonce="${nonce}">${TABLE_SCRIPT}</script>
 </body>
 </html>`
@@ -753,6 +758,7 @@ export function renderUsagePage({ config, admin, entries, summary, users, tools,
 export function adminRouter({ config, overleaf, keyStore, usageLog = null, extraRoutes = [] }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
+  footerUrl = config.sourceUrl || DEFAULT_SOURCE_URL
 
   // Every route needs a logged-in Overleaf admin
   router.use(async (req, res, next) => {

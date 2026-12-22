@@ -1,17 +1,35 @@
 {
   "name": "overleaf-mcp",
-  "version": "0.1.0",
-  "description": "MCP server for Overleaf Community Edition (Docker Toolkit sidecar)",
-  "main": "index.js",
+  "version": "1.0.0",
+  "description": "MCP server, admin pages and backups for self-hosted Overleaf Community Edition (sidecar container for the Overleaf Toolkit)",
+  "keywords": [
+    "overleaf",
+    "latex",
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "chatgpt",
+    "self-hosted"
+  ],
+  "homepage": "https://github.com/Kostic86/overleaf-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Kostic86/overleaf-mcp/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kostic86/overleaf-mcp.git"
+  },
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "start": "node src/server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
-  "private": "true",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/canvas": "^1.2.1",
@@ -21,8 +39,5 @@
     "pdfjs-dist": "^5.7.284",
     "redis": "^5.12.5",
     "zod": "^4.6.7"
-  },
-  "engines": {
-    "node": ">=20"
   }
 }

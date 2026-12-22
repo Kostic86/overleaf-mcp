@@ -8,6 +8,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
+import { sourceFooter } from './source.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
 const PAGE_PATH = '/mcp/keys'
@@ -277,6 +278,8 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
   header { background: #1b222c; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
   header a { color: #fff; }
   main { max-width: 860px; margin: 0 auto; padding: 24px; }
+  footer.source { max-width: 860px; margin: 0 auto; padding: 0 24px 24px; color: var(--muted); font-size: 13px; }
+  footer.source a { color: inherit; }
   section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
   h1 { font-size: 26px; margin: 0 0 6px; }
   h2 { font-size: 19px; margin: 0 0 12px; }
@@ -436,6 +439,7 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
     </ul>
   </section>
 </main>
+${sourceFooter(config.sourceUrl)}
 <script nonce="${nonce}">
   document.querySelectorAll('[data-copy]').forEach(function (button) {
     button.addEventListener('click', function () {

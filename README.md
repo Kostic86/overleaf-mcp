@@ -1,340 +1,323 @@
 # overleaf-mcp
 
-Ein MCP-Server für **Overleaf Community Edition**, der als Zusatzcontainer
-neben einer Installation mit dem [Overleaf Toolkit](https://github.com/overleaf/toolkit)
-läuft. Damit können Claude und andere MCP-Clients Overleaf-Projekte lesen,
-bearbeiten und kompilieren. Jede Person mit einem Overleaf-Konto erstellt
-sich dafür unter `/mcp/keys` einen eigenen Schlüssel, der mit ihren Rechten
-arbeitet.
+**English** · [Deutsch](README.de.md)
 
-Änderungen an Dokumenten laufen über denselben Weg wie die Eingaben im
-Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
-bei einer Person, die mitschreibt. Umgekehrt liest der Server immer den
-aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
+> Unofficial: this project is not affiliated with or endorsed by Overleaf.
+> "Overleaf" is a trademark of Digital Science.
 
-Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4).
+An MCP server for **self-hosted Overleaf Community Edition** that runs as a
+sidecar container next to an [Overleaf Toolkit](https://github.com/overleaf/toolkit)
+installation. It lets Claude, ChatGPT and other MCP clients read, edit and
+compile Overleaf projects, and it adds the admin pages and backups that the
+Community Edition lacks. Overleaf itself stays the official, unmodified image.
 
-## Werkzeuge
+- **For everybody on the server:** each Overleaf user creates personal keys at
+  `/mcp/keys`, optionally read-only, limited to some projects or with an
+  expiry date, and sees what their assistants did.
+- **Live editing:** changes go through the same path as typing in the editor,
+  so people with the project open see them immediately. Reads always get the
+  current text, including unsaved edits from open editors.
+- **Works in the browser:** claude.ai and ChatGPT connect with a URL; nothing
+  is installed on anybody's computer.
+- **For admins:** lists of users and projects, user actions (password links,
+  admin rights, revoking keys), a log of all MCP calls, a status page with a
+  self-check, and daily backups.
 
-| Werkzeug | Zweck |
+Tested with Overleaf CE 6.3.4 (Toolkit 6.3.4). The web pages are in German;
+the MCP tools, their descriptions and error messages are in English.
+
+![Personal keys page](docs/keys.png)
+
+## Tools
+
+| Tool | Purpose |
 | --- | --- |
-| `list_projects` | Projekte des Kontos, zuletzt geänderte zuerst, optional nach Name gefiltert |
-| `list_files` | Ordner, Dokumente und Binärdateien eines Projekts, dazu das Hauptdokument |
-| `read_file` | Dokument als Text, optional nur bestimmte Zeilen und mit Zeilennummern; Bilder bis 1 MB als Bild |
-| `search_project` | Text oder regulären Ausdruck in allen Dokumenten suchen |
-| `edit_file` | Textstellen ersetzen; jede Stelle muss genau einmal vorkommen |
-| `write_file` | Textdatei anlegen oder komplett ersetzen; fehlende Ordner werden angelegt |
-| `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
-| `delete_file` | Datei oder Ordner löschen |
-| `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` |
-| `trash_project` | Projekt in den eigenen Overleaf-Papierkorb verschieben (wiederherstellbar) |
-| `restore_project` | Projekt aus dem Papierkorb zurückholen |
-| `set_main_document` | Hauptdokument festlegen |
-| `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
-| `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
-| `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
-| `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
-| `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
-| `read_file_version` | Datei so lesen, wie sie bei einer Version war |
-| `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
-| `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
-| `label_version` | Version benennen, z. B. vor größeren Änderungen |
-| `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
-| `move_file` | Datei oder Ordner verschieben bzw. umbenennen |
-| `rename_project` | Projekt umbenennen (nur Besitzer) |
-| `copy_project` | Projekt mit allen Dateien kopieren |
-| `add_reference` | BibTeX-Einträge zu DOIs (auch arXiv) holen und in die `.bib`-Datei schreiben |
-| `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
-| `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
+| `list_projects` | The account's projects, most recently changed first, optionally filtered by name |
+| `list_files` | Folders, documents and binary files of a project, plus the main document |
+| `read_file` | A document as text, optionally a line range with line numbers; images up to 1 MB as images |
+| `search_project` | Search all documents for text or a regular expression |
+| `edit_file` | Replace pieces of text; each must occur exactly once |
+| `write_file` | Create or replace a text file; missing folders are created |
+| `upload_file` | Upload a binary file (image, PDF figure …) as Base64 |
+| `delete_file` | Delete a file or folder |
+| `create_project` | Create a project, optionally with content for `main.tex` |
+| `trash_project` | Move a project to the user's Overleaf trash (can be restored) |
+| `restore_project` | Take a project out of the trash |
+| `set_main_document` | Set the main document |
+| `compile` | Compile; returns the status, errors with file and line, warnings, over/underfull boxes and a PDF link |
+| `view_pdf` | Pages of the compiled PDF as images, to check the layout (up to 5 per call) |
+| `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
+| `post_chat_message` | Write to the project chat, e.g. suggestions instead of direct changes; shows up live in open editors |
+| `list_history` | Version history: who changed which files when, named versions |
+| `read_file_version` | Read a file as it was at a version |
+| `diff_file` | Compare two versions of a file (unified diff) |
+| `restore_file` | Restore a file to an earlier version (as a new change, so it can be undone) |
+| `label_version` | Name a version, e.g. before larger changes |
+| `word_count` | Count words like Overleaf's word count (texcount), including unsaved changes |
+| `move_file` | Move or rename a file or folder |
+| `rename_project` | Rename a project (owner only) |
+| `copy_project` | Copy a project with all files |
+| `add_reference` | Fetch BibTeX for DOIs (arXiv too) and add it to the `.bib` file |
+| `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
+| `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
 
-Der Server arbeitet nur mit Projekten, auf die das eingestellte Konto
-Zugriff hat. Projekte, die es nur lesen darf, kann es auch über den Server
-nur lesen.
+A key only reaches projects its user can access; projects the user may only
+read stay read-only. Keys can be limited further, see below.
 
-## Wie es funktioniert
+## How it works
 
-Die internen Dienste von Overleaf CE (Document-Updater, Compile-Dienst,
-Filestore …) lauschen im Container `sharelatex` nur auf `127.0.0.1`. Der
-MCP-Container teilt sich deshalb den Netzwerk-Namespace mit `sharelatex`
-(`network_mode: service:sharelatex`) und erreicht sie so, ohne dass
-Overleaf selbst verändert wird.
+The internal services of Overleaf CE (document updater, compile service,
+filestore …) listen on `127.0.0.1` inside the `sharelatex` container. The MCP
+container therefore shares the network namespace of `sharelatex`
+(`network_mode: service:sharelatex`) and reaches them without any change to
+Overleaf.
 
-| Aufgabe | Weg |
+| Task | How |
 | --- | --- |
-| Projekte und Dateibäume | MongoDB (nur lesen, Ausnahme: Hauptdokument setzen) |
-| Dokumente lesen und ändern | Document-Updater, wie der Editor |
-| Dateien anlegen, ersetzen, löschen | interne Web-API (dieselbe Schnittstelle wie die Dropbox-Synchronisierung) |
-| Neue Projekte, ZIP-Export | interne Web-API |
-| Papierkorb | direkt in Mongo, wie Overleaf selbst (Liste `trashed` am Projekt) |
-| Kompilieren | Compile-Dienst (CLSI), Ausgabe über dessen internen Nginx |
-| Versionsverlauf | Project-History-Dienst (lesen, Versionen benennen) |
-| Wortzählung | Compile-Dienst (texcount), mit dem aktuellen Inhalt |
-| Projekt-Chat | Chat-Dienst; neue Nachrichten meldet der Server wie Overleaf selbst über Redis an offene Editoren |
+| Projects and file trees | MongoDB (read; exceptions: main document, trash, project name, as Overleaf itself does) |
+| Reading and changing documents | Document updater, like the editor |
+| Creating, replacing, deleting files | Internal web API (the interface the Dropbox sync uses) |
+| New projects, ZIP export | Internal web API |
+| Compiling | Compile service (CLSI), output through its internal nginx |
+| Version history | Project history service (read, name versions) |
+| Word count | Compile service (texcount) on the current content |
+| Project chat | Chat service; new messages reach open editors through Redis, as in Overleaf |
 
-Die interne Web-API verlangt das Passwort `WEB_API_PASSWORD`. Overleaf CE
-erzeugt es bei jedem Neuerstellen des Containers neu, außer es ist
-zusammen mit vier weiteren Geheimnissen fest eingestellt. Das
-Installationsskript erledigt das.
+The internal web API needs the password `WEB_API_PASSWORD`. Overleaf CE makes
+a new one whenever the container is recreated unless it is set, together with
+four other secrets. The install script does that.
 
 ## Installation
 
-Voraussetzungen: Overleaf Community Edition mit dem
-[Overleaf Toolkit](https://github.com/overleaf/toolkit), Docker, ein
-Reverse Proxy mit TLS davor (z. B. Caddy) und ein Overleaf-Konto, mit dem
-der Server arbeiten soll. Die Beispiele gehen davon aus, dass das Toolkit in
-`/srv/overleaf-toolkit` liegt.
+You need Overleaf Community Edition installed with the
+[Overleaf Toolkit](https://github.com/overleaf/toolkit), Docker, a reverse
+proxy with TLS in front of it (e.g. Caddy), and the Overleaf account the
+server token should act as (usually your own admin account). The examples
+assume the toolkit lives in `/srv/overleaf-toolkit`.
 
-### 1. Code auf den Server holen
-
-```bash
-git clone <URL dieses Repositorys> /srv/overleaf-mcp
-```
-
-Der Ordner kann irgendwo liegen; das Installationsskript trägt den Pfad ein.
-
-### 2. Installationsskript ausführen
+### 1. Get the code onto the server
 
 ```bash
-sudo /srv/overleaf-mcp/deploy/install.sh /srv/overleaf-toolkit --email du@example.org --public-url https://tex.example.org
+git clone https://github.com/Kostic86/overleaf-mcp.git /srv/overleaf-mcp
 ```
 
-`--public-url` ist die Adresse, unter der Overleaf erreichbar ist (ohne
-`/mcp`). Für claude.ai zusätzlich `--token-in-path` angeben (siehe
-[Verbinden](#verbinden)).
+Any folder works; the install script records the path.
 
-Das Skript fragt vor jedem Neustart nach und macht Folgendes:
+### 2. Run the install script
 
-1. Es prüft das Toolkit und ob es das Overleaf-Konto gibt.
-2. Es vergleicht die TeX-Live-Pakete im laufenden Container mit dem Image.
-   Wurden nachträglich Pakete mit `tlmgr` installiert, gingen sie beim
-   Neuerstellen des Containers verloren. Das Skript sichert sie dann als
-   eigenes Image (`docker commit`) und trägt es in `config/version` ein,
-   wie in der Toolkit-Doku `doc/ce-upgrading-texlive.md` beschrieben.
-3. Es sichert `config/` nach `config.backup-<Zeitstempel>`.
-4. Es schreibt die fünf Overleaf-Geheimnisse in `config/variables.env` fest
-   (siehe [Wie es funktioniert](#wie-es-funktioniert)). Vorhandene Werte
-   bleiben. Nebenwirkung beim ersten Mal: Alle Nutzer werden einmal
-   abgemeldet.
-5. Es legt `config/overleaf-mcp.env` mit einem neuen Token an und schreibt
-   `config/docker-compose.override.yml`. Gibt es dort schon ein eigenes
-   Override, bricht es ab und sagt, was von Hand zu ergänzen ist.
-6. Es baut `overleaf-mcp` und startet die Container neu (etwa eine Minute
-   Unterbrechung).
-7. Mit `--backup-dir /var/backups/overleaf` richtet es tägliche Backups
-   ein (siehe [Backups](#backups)).
-8. Es prüft, ob der Server antwortet, und gibt die Zeile für den Reverse
-   Proxy und den Befehl zum Verbinden aus, mit Token.
+```bash
+sudo /srv/overleaf-mcp/deploy/install.sh /srv/overleaf-toolkit --email you@example.org --public-url https://tex.example.org --backup-dir /var/backups/overleaf
+```
 
-Das Skript lässt sich gefahrlos erneut ausführen, z. B. nach einem
-`git pull`. Token und Einstellungen bleiben dabei erhalten.
+`--public-url` is the address of Overleaf (without `/mcp`). Add
+`--token-in-path` for claude.ai and ChatGPT (see [Connecting](#connecting)).
+`--backup-dir` is optional and sets up daily backups.
 
-### 3. Reverse Proxy
+The script asks before every restart and:
 
-Der Server lauscht auf Port 8090 an der Adresse aus `OVERLEAF_LISTEN_IP`
-(Standard `127.0.0.1`). Alle seine Pfade beginnen mit `/mcp`; Overleaf
-selbst nutzt diesen Pfad nicht. Deshalb genügt eine Zeile im
-**bestehenden** Eintrag für die Overleaf-Domain. Eine eigene Subdomain ist
-nicht nötig.
+1. Checks the toolkit and that the Overleaf account exists.
+2. Compares the TeX Live packages in the running container with the image.
+   Packages installed later with `tlmgr` would be lost when the container is
+   recreated, so it saves them as an image (`docker commit`) and puts it into
+   `config/version`, as the toolkit's `doc/ce-upgrading-texlive.md` describes.
+3. Backs up `config/` to `config.backup-<timestamp>`.
+4. Fixes the five Overleaf secrets in `config/variables.env` (see
+   [How it works](#how-it-works)). Existing values are kept. Side effect the
+   first time: everybody is logged out once.
+5. Writes `config/overleaf-mcp.env` with a new token and
+   `config/docker-compose.override.yml`. If you already have your own
+   override, it stops and tells you what to add by hand.
+6. Builds `overleaf-mcp` and recreates the containers (about a minute of
+   downtime).
+7. With `--backup-dir`, installs the daily backup (systemd timer).
+8. Checks that the server answers and prints the reverse proxy line and the
+   command to connect, with the token.
 
-Caddy (Caddy wertet Regeln mit Pfad vor der allgemeinen Regel aus, die
-Reihenfolge im Block ist also egal):
+Running it again is safe, e.g. after a `git pull`; token and settings are
+kept. The script builds the image from your checkout. Releases are also
+published as `ghcr.io/kostic86/overleaf-mcp` (amd64 and arm64); to use that,
+replace `build:` in `config/docker-compose.override.yml` with
+`image: ghcr.io/kostic86/overleaf-mcp:1`. Updates that add no new mounts only need, in the toolkit folder:
+
+```bash
+bin/docker-compose up -d --build overleaf-mcp
+```
+
+### 3. Reverse proxy
+
+The server listens on port 8090 at `OVERLEAF_LISTEN_IP` (default
+`127.0.0.1`). All its paths start with `/mcp`, which Overleaf does not use, so
+one line in the **existing** site for the Overleaf domain is enough.
+
+Caddy (it matches path rules before the catch-all, so the order does not
+matter):
 
 ```
 tex.example.org {
     reverse_proxy /mcp* 127.0.0.1:8090
-    reverse_proxy 127.0.0.1:8080        # bestehende Zeile für Overleaf
+    reverse_proxy 127.0.0.1:8080        # the existing line for Overleaf
 }
 ```
 
-```bash
-sudo systemctl reload caddy
-```
-
-Nginx:
+nginx:
 
 ```nginx
 location /mcp {
     proxy_pass http://127.0.0.1:8090;
     proxy_set_header Host $host;
     client_max_body_size 80m;
-    proxy_read_timeout 300s;   # lange Kompilierläufe
+    proxy_read_timeout 300s;   # long compiles
 }
 ```
 
-Prüfen, von irgendwo:
+Check from anywhere; it should answer `{"ok":true}`:
 
 ```bash
 curl https://tex.example.org/mcp/health
 ```
 
-Erwartet: `{"ok":true}`.
+### 4. Test
 
-### 4. Testen
-
-Der Smoke-Test legt ein Projekt „overleaf-mcp smoke test …“ an, arbeitet
-darin und lässt es stehen, damit du es dir ansehen kannst. Lösche es
-danach in Overleaf.
+The smoke test creates a project "overleaf-mcp smoke test …", works in it and
+leaves it in place for you to look at. Delete it in Overleaf afterwards.
 
 ```bash
 docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
 ```
 
-Führe ihn auch nach jedem Overleaf-Upgrade aus, weil der Server interne
-Schnittstellen nutzt, die Overleaf ändern kann.
+Run it after every Overleaf upgrade too: the server uses internal interfaces
+that Overleaf may change.
 
-### Ohne Skript
+### Without the script
 
-Die Bausteine liegen in `deploy/`: [`variables.env.snippet`](deploy/variables.env.snippet)
-für `config/variables.env` (`STAGING_PASSWORD` und `V1_HISTORY_PASSWORD`
-müssen gleich sein), [`overleaf-mcp.env.example`](deploy/overleaf-mcp.env.example)
-als `config/overleaf-mcp.env` und
-[`docker-compose.override.yml`](deploy/docker-compose.override.yml) nach
-`config/`, mit dem Pfad zu diesem Repository unter `build:`. Danach
-`bin/up -d` im Toolkit.
+The pieces are in `deploy/`: [`variables.env.snippet`](deploy/variables.env.snippet)
+for `config/variables.env` (`STAGING_PASSWORD` and `V1_HISTORY_PASSWORD` must
+be equal), [`overleaf-mcp.env.example`](deploy/overleaf-mcp.env.example) as
+`config/overleaf-mcp.env`, and
+[`docker-compose.override.yml`](deploy/docker-compose.override.yml) into
+`config/`, with the path of this repository under `build:`. Then `bin/up -d`
+in the toolkit.
 
-## Persönliche Schlüssel für alle Nutzer
+## Personal keys
 
-Unter `https://tex.example.org/mcp/keys` kann jede Person, die in Overleaf
-angemeldet ist, eigene Schlüssel erstellen und widerrufen. Die Seite zeigt
-den neuen Schlüssel einmal an und setzt ihn gleich in die Anleitungen für
-claude.ai und Claude Code ein. Das Installationsskript fügt in Overleaf
-den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
+At `https://tex.example.org/mcp/keys` everybody who is logged in to Overleaf
+creates and revokes their own keys. The page shows a new key once and fills it
+into the instructions for claude.ai, ChatGPT and Claude Code. The install
+script adds a menu item "Claude & ChatGPT" to Overleaf that leads there
 (`OVERLEAF_HEADER_EXTRAS` in `config/variables.env`).
 
-- Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
-  eigene Projekte und mit ihr geteilte, schreibgeschützte bleiben
-  schreibgeschützt.
-- Beim Erstellen lässt sich ein Schlüssel weiter einschränken:
-  - **Nur lesen:** Der Assistent sieht nur Werkzeuge, die nichts ändern
-    (lesen, suchen, kompilieren, PDF ansehen, Verlauf, Wortzählung), und
-    der Server lehnt Änderungen mit diesem Schlüssel auch sonst ab.
-  - **Nur ausgewählte Projekte:** Andere Projekte sind für den Schlüssel
-    unsichtbar, auch über den Namen. Neue Projekte anlegen oder kopieren
-    geht damit nicht.
-  - **Ablaufdatum:** 7, 30, 90 oder 365 Tage, oder unbegrenzt. Abgelaufene
-    Schlüssel bleiben in der Liste, funktionieren aber nicht mehr.
-- Jede Person sieht auf der Seite die letzten 50 Aktionen ihrer
-  Assistenten (siehe [Protokoll](#protokoll-der-ki-nutzung)).
-- Gespeichert wird nur ein SHA-256-Hash, in der MongoDB-Sammlung
-  `mcpAccessKeys`. Widerrufene Schlüssel gelten sofort nicht mehr.
-- Die Anmeldung prüft die Seite, indem sie Overleaf mit dem Sitzungs-Cookie
-  des Browsers fragt, wer angemeldet ist. Der Server kennt keine
-  Overleaf-Passwörter oder Sitzungsgeheimnisse.
-- Formulare von fremden Seiten werden abgelehnt (Origin-Prüfung und
-  Formular-Token).
-- Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
+- A key acts as the user who made it, with that user's rights.
+- A key can be limited when it is created:
+  - **Read-only:** the assistant only sees tools that change nothing (read,
+    search, compile, view the PDF, history, word count), and the server
+    refuses changes with this key in any case.
+  - **Selected projects only:** other projects are invisible to the key, also
+    by name. Creating or copying projects is not possible with it.
+  - **Expiry:** 7, 30, 90 or 365 days, or never. Expired keys stay listed but
+    stop working.
+- The page shows the last 50 actions of the user's assistants (see
+  [Usage log](#usage-log)).
+- Only a SHA-256 hash is stored, in the MongoDB collection `mcpAccessKeys`.
+  Revoked keys stop working at once.
+- The page checks who is logged in by asking Overleaf with the browser's
+  session cookie. The server knows no Overleaf passwords or session secrets.
+- Forms from other sites are refused (origin check and form token).
+- Turn the page off with `USER_KEYS=false` in `config/overleaf-mcp.env`.
 
-## Verwaltung für Admins
+## Admin pages
 
-Overleaf Community Edition hat keine Nutzer- und Projektlisten; das gibt es
-nur in Server Pro. Der MCP-Server bringt deshalb unter
-`https://tex.example.org/mcp/admin` eigene Seiten mit:
+The Community Edition has no user or project lists; those are part of Server
+Pro. The server brings its own pages at `https://tex.example.org/mcp/admin`:
 
-- **Nutzer** (`/mcp/admin/users`): alle Konten mit Status („Aktiv“ oder
-  „Noch nie angemeldet“), Registrierung, letzter Aktivität, Logins, eigenen
-  Projekten und MCP-Schlüsseln. Suche, Filter, Sortieren, CSV-Export.
-- **Nutzer-Details** (Klick auf einen Namen): eigene und geteilte Projekte,
-  MCP-Schlüssel, offene Links zum Passwortsetzen. Aktionen:
-  - *Link zum Passwortsetzen erzeugen*, eine Woche gültig, wie die Links von
-    „Register new users“. Für Konten, die sich nie angemeldet haben, öffnet er
-    die Aktivierungsseite, sonst die Seite zum Zurücksetzen. Overleaf
-    verschickt ihn nicht; du gibst ihn selbst weiter. Praktisch, wenn kein
-    E-Mail-Versand eingerichtet ist.
-  - *Zum Admin machen* bzw. *Admin-Rechte entziehen* (nicht für dich selbst).
-  - *MCP-Schlüssel widerrufen*, einzeln oder alle.
-- **Projekte** (`/mcp/admin/projects`): alle Projekte mit Besitzer,
-  Mitgliedern, Link-Freigabe, Zahl der Dateien, Größe (aktuell und mit
-  Versionsverlauf), letzter Änderung und letztem Öffnen. Filter für geteilte,
-  lange unveränderte, archivierte und gelöschte Projekte, CSV-Export.
-- **KI-Nutzung** (`/mcp/admin/usage`): alle Aufrufe über MCP mit Konto,
-  Schlüssel, Aktion, Projekt und Ergebnis, filterbar nach Konto, Aktion und
-  Fehlern. Die Nutzer-Detailseite zeigt die letzten Aktionen des Kontos und
-  die Einschränkungen seiner Schlüssel.
-- **System** (`/mcp/admin/status`): erreichbare Overleaf-Dienste, Versionen
-  (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
-  Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist.
+- **Users** (`/mcp/admin/users`): all accounts with status (active or never
+  logged in), sign-up, last activity, logins, projects and MCP keys. Search,
+  filters, sorting, CSV export.
+- **User details**: own and shared projects, MCP keys with their limits, the
+  last MCP actions, open password links. Actions:
+  - *Create a password link*, valid for a week, like the links of "Register
+    new users": the activation page for accounts that never logged in, the
+    reset page otherwise. Overleaf does not send it; you pass it on. Handy
+    without e-mail delivery.
+  - *Grant or remove admin rights* (not for yourself).
+  - *Revoke MCP keys*, one or all.
+- **Projects** (`/mcp/admin/projects`): all projects with owner, members, link
+  sharing, number of files, size (current and with history), last change and
+  last opened. Filters for shared, long unchanged, archived and deleted
+  projects, CSV export.
+- **AI usage** (`/mcp/admin/usage`): every MCP call with account, key, action,
+  project and result, filterable by account, action and errors.
+- **System** (`/mcp/admin/status`): reachable Overleaf services, versions
+  (Overleaf, TeX Live, MongoDB, Redis), disk space, backups and a self-check,
+  topped by either "all fine" or what to look at.
 
-Nur Konten mit `isAdmin` in Overleaf sehen die Seiten; alle anderen bekommen
-403. Die Anmeldung läuft wie bei `/mcp/keys` über die Overleaf-Sitzung im
-Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
-im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
-auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
-`ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
+Only accounts with `isAdmin` in Overleaf see these pages; everybody else gets
+403. Login works through the Overleaf session as on `/mcp/keys`, forms are
+protected against other sites, and every action is written to the container
+log (`docker logs overleaf-mcp`). Turn them off with `ADMIN_PAGE=false`.
 
-### Protokoll der KI-Nutzung
+![AI usage page](docs/usage.png)
 
-Jeder Werkzeug-Aufruf über MCP landet in der MongoDB-Sammlung `mcpUsage`:
-Zeit, Konto, Schlüssel (oder Server-Token), Werkzeug, Projekt, Dateinamen
-und Versionsnummern, Erfolg oder Fehlermeldung, Dauer. Inhalte von Dateien,
-Änderungen, Suchmuster und Chat-Nachrichten werden nicht gespeichert.
-Einträge löscht MongoDB nach 90 Tagen von selbst; die Dauer stellt
-`USAGE_LOG_DAYS` ein, `USAGE_LOG_DAYS=0` schaltet das Protokoll ab.
+### Usage log
 
-Wofür: Wer einen Schlüssel verloren hat oder sich über eine Änderung
-wundert, sieht auf `/mcp/keys`, was mit den eigenen Schlüsseln passiert ist.
-Admins sehen alles unter `/mcp/admin/usage`.
+Every tool call over MCP is stored in the MongoDB collection `mcpUsage`: time,
+account, key (or server token), tool, project, file names and version numbers,
+success or error message, duration. File contents, edits, search patterns and
+chat messages are not stored. MongoDB deletes entries after 90 days; set
+`USAGE_LOG_DAYS` to change that, `USAGE_LOG_DAYS=0` turns the log off.
 
-### Statusseite und Selbsttest
+### Status page and self-check
 
-Der Selbsttest prüft nur lesend, ob die internen Schnittstellen, die der
-MCP-Server benutzt, noch so antworten wie erwartet: alle Dienste, MongoDB,
-Redis, die Zugangsdaten für die interne Web-API, Docstore, Verlauf, Chat,
-und er kompiliert ein kleines Testdokument (daher die TeX-Live-Version). Er
-läuft eine Minute nach jedem Start, dann alle 6 Stunden, und auf Knopfdruck.
-`SELF_CHECK=false` schaltet die automatischen Läufe ab.
+The self-check makes sure, by reading only, that the internal interfaces the
+server uses still answer as expected: all services, MongoDB, Redis, the
+credentials for the internal web API, docstore, history and chat. It also
+compiles a small test document, which yields the TeX Live version. It runs a
+minute after every start, then every 6 hours, and on request.
+`SELF_CHECK=false` turns the automatic runs off.
 
-Die Overleaf-Version liest der Server aus `config/version` des Toolkits (das
-Override bindet die Datei ein) und aus der neuesten Datenbank-Migration.
-Ändert sich eins davon, also nach einem Overleaf-Update, steht auf der Seite
-„Overleaf wurde aktualisiert …“, bis ein Selbsttest bestanden ist. Da die
-Container beim Update neu starten, passiert das meist von allein. Gründlicher
-ist danach der vollständige Test, der ein Testprojekt anlegt und bearbeitet:
+The server reads the Overleaf version from the toolkit's `config/version` (the
+override mounts it) and from the newest database migration. When either
+changes, i.e. after an Overleaf upgrade, the page says "Overleaf was updated
+…" until a self-check has passed.
 
-```bash
-docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
-```
+![Status page](docs/status.png)
 
 ## Backups
 
-`deploy/backup.sh` sichert Overleaf im laufenden Betrieb:
+`deploy/backup.sh` backs up Overleaf while it keeps running:
 
-| Datei | Inhalt |
+| File | Contents |
 | --- | --- |
-| `mongo.archive.gz` | die ganze MongoDB: Konten, Projekte, Dokumente, Chat |
-| `redis.rdb` | Redis: gerade offene Dokumente, Warteschlange des Verlaufs |
-| `overleaf-data.tar.gz` | `/var/lib/overleaf/data` ohne Kompilate und Caches: hochgeladene Dateien und Versionsverlauf |
-| `toolkit-config.tar.gz` | `config/` des Toolkits, mit den Secrets |
+| `mongo.archive.gz` | All of MongoDB: accounts, projects, documents, chat |
+| `redis.rdb` | Redis: documents open right now, the history queue |
+| `overleaf-data.tar.gz` | `/var/lib/overleaf/data` without compile output and caches: uploaded files and history |
+| `toolkit-config.tar.gz` | The toolkit's `config/`, with the secrets |
 
-Vorher schreibt es offene Dokumente aus Redis in die Datenbank. Jeder Lauf
-legt einen Ordner `JJJJ-MM-TT_HHMMSS` an. Behalten werden das neueste Backup
-jedes der letzten 7 Tage und jeder der letzten 4 Wochen (`--keep-daily`,
-`--keep-weekly`). Einrichten, täglich um 03:17 per systemd-Timer:
-
-```bash
-deploy/install.sh /pfad/zum/toolkit --backup-dir /var/backups/overleaf
-```
-
-Das bindet den Ordner außerdem schreibgeschützt in den MCP-Container ein,
-damit die Statusseite das letzte Backup zeigt und warnt, wenn es
-fehlgeschlagen oder älter als 36 Stunden ist. Von Hand:
+First it writes open documents from Redis to MongoDB. Each run makes a folder
+`YYYY-MM-DD_HHMMSS`; the newest backup of each of the last 7 days and of each
+of the last 4 weeks is kept (`--keep-daily`, `--keep-weekly`). Set it up as a
+daily systemd timer at 03:17:
 
 ```bash
-sudo /srv/overleaf-mcp/deploy/backup.sh --dest /var/backups/overleaf --toolkit /pfad/zum/toolkit
+deploy/install.sh /srv/overleaf-toolkit --backup-dir /var/backups/overleaf
 ```
+
+This also mounts the folder read-only into the MCP container, so the status
+page shows the last backup and warns when it failed or is older than 36
+hours. By hand:
 
 ```bash
-journalctl -u overleaf-backup
+sudo /srv/overleaf-mcp/deploy/backup.sh --dest /var/backups/overleaf --toolkit /srv/overleaf-toolkit
 ```
 
-Der Backup-Ordner enthält alle Daten und Secrets und ist nur für root lesbar.
-Er liegt auf demselben Server: Gegen den Verlust des Servers hilft nur eine
-Kopie woanders, z. B. mit `restic` oder `rsync` auf einen anderen Rechner.
+The backup folder holds all data and secrets and is readable by root only. It
+is on the same server: only a copy elsewhere, e.g. with `restic` or `rsync`,
+protects against losing the server.
 
-### Wiederherstellen
+### Restoring
 
-Im Toolkit-Ordner, mit `B=/var/backups/overleaf/<ordner>`. Die Pfade
-`data/overleaf` und `data/redis` sind die Vorgaben aus `config/overleaf.rc`
-(`OVERLEAF_DATA_PATH`, `REDIS_DATA_PATH`; ältere Installationen:
+In the toolkit folder, with `B=/var/backups/overleaf/<folder>`. `data/overleaf`
+and `data/redis` are the defaults from `config/overleaf.rc`
+(`OVERLEAF_DATA_PATH`, `REDIS_DATA_PATH`; older installations use
 `data/sharelatex`).
 
 ```bash
@@ -365,76 +348,79 @@ docker exec -i mongo mongorestore --drop --archive --gzip < $B/mongo.archive.gz
 bin/up -d
 ```
 
-`toolkit-config.tar.gz` braucht es nur auf einem neuen Server: vor dem
-ersten Start nach `config/` entpacken, damit die Secrets dieselben sind.
+`toolkit-config.tar.gz` is only needed on a new server: unpack it into
+`config/` before the first start so the secrets are the same.
 
-## Verbinden
+## Connecting
 
-Am einfachsten über einen persönlichen Schlüssel von `/mcp/keys`; die Seite
-zeigt die fertigen Anleitungen für claude.ai, ChatGPT und Claude Code.
-claude.ai und ChatGPT können keinen eigenen Header senden und brauchen
-deshalb `ALLOW_TOKEN_IN_PATH=true` (Schlüssel in der URL). Eigene
-MCP-Server gibt es laut OpenAI in ChatGPT Business, Enterprise und Edu. Daneben gibt es den Server-Token aus
-`config/overleaf-mcp.env` (`MCP_TOKEN`). Er arbeitet als das Konto aus
-`OVERLEAF_USER_EMAIL` und signiert außerdem Download-Links und die
-Formulare auf `/mcp/keys`. Wird er geändert, verlieren offene Formulare
-und Download-Links ihre Gültigkeit, persönliche Schlüssel nicht.
+The easiest way is a personal key from `/mcp/keys`; the page shows
+step-by-step instructions for claude.ai, ChatGPT and Claude Code. claude.ai
+and ChatGPT cannot send their own header and need `ALLOW_TOKEN_IN_PATH=true`
+(the key in the URL). According to OpenAI, custom MCP servers are available
+in ChatGPT Business, Enterprise and Edu.
 
-### Claude Code
+There is also the server token `MCP_TOKEN` in `config/overleaf-mcp.env`. It
+acts as the account in `OVERLEAF_USER_EMAIL` and also signs download links and
+forms. Changing it invalidates open forms and download links, not personal
+keys.
 
 ```bash
-claude mcp add --transport http overleaf https://tex.example.org/mcp --header "Authorization: Bearer <MCP_TOKEN>"
+claude mcp add --transport http overleaf https://tex.example.org/mcp --header "Authorization: Bearer <KEY>"
 ```
 
-### claude.ai (eigener Connector)
+For claude.ai and ChatGPT the URL is `https://tex.example.org/mcp/<KEY>`.
+Anyone who knows that URL has the key's access; treat it like a password.
 
-Eigene Connectors in claude.ai können keinen festen Authorization-Header
-senden. Installiere dafür mit `--token-in-path` (oder setze
-`ALLOW_TOKEN_IN_PATH=true` und führe das Skript erneut aus) und trage als
-URL `https://tex.example.org/mcp/<MCP_TOKEN>` ein. Wer diese URL kennt,
-hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
+## Good to know
 
-## Wichtig zu wissen
+- **Keys are as good as a password** for their account, within their limits.
+- **History:** changes to existing documents appear in the history as "You
+  (via Git)", new and deleted files as changes of the account. Overleaf shows
+  everybody with the document open a "Document updated externally" dialog for
+  changes over the internal interface and only skips it for the git bridge,
+  so the server presents itself as the git bridge. With
+  `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` the dialog comes back and changes are
+  no longer marked "via Git".
+- **Typing at the same time:** `edit_file` reads the document and writes it
+  back at once. Overleaf applies only the difference, so other people's typing
+  is kept, except a keystroke in the very milliseconds in between.
+  `write_file` replaces the whole content on purpose.
+- **Ignored file names:** Overleaf refuses auxiliary files like `.aux`,
+  `.log`, `.bbl` and hidden files over this interface; the server reports it.
+- **Compiling:** the server compiles in its own work folder of the compile
+  service; PDFs that people make in the editor are untouched. It keeps the
+  last PDF only in memory, so compile again after a restart.
+- **Comments and track changes** are part of Server Pro; the Community
+  Edition editor hides them. Instead the server offers the project chat, where
+  an assistant can leave notes with file and line instead of changing things.
+- **Moving files:** Overleaf has no internal interface for it, so `move_file`
+  creates the file anew and then deletes the old one. The history shows a new
+  file; the old file's history stays under its old name.
+- **DOIs:** `add_reference` asks `https://doi.org` (and through it Crossref,
+  DataCite and so on), so the server needs internet access.
+- **Upgrades:** the server uses internal interfaces of Overleaf. Check the
+  status page after an upgrade and run the smoke test.
 
-- **Schlüssel und Token sind so viel wert wie ein Passwort** für das
-  jeweilige Konto. Wer sie hat, kann lesen, ändern und löschen.
-- **Verlauf:** Änderungen an bestehenden Dokumenten erscheinen im
-  Versionsverlauf als „You (via Git)“, neue und gelöschte Dateien als
-  Änderung des Kontos. Grund: Overleaf zeigt bei Änderungen über die interne
-  Schnittstelle allen, die das Dokument offen haben, den Dialog „Document
-  Updated Externally“ und unterdrückt ihn nur für die Git-Bridge. Der Server
-  gibt sich deshalb als Git-Bridge aus. Mit
-  `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` erscheint der Dialog wieder, und die
-  Änderungen werden nicht mehr als „via Git“ markiert.
-- **Gleichzeitiges Tippen:** `edit_file` liest das Dokument und schreibt es
-  sofort zurück. Overleaf übernimmt nur den Unterschied, Eingaben anderer
-  bleiben also erhalten. Tippt jemand genau in den Millisekunden zwischen
-  Lesen und Schreiben, kann dieser eine Tastendruck verloren gehen.
-  `write_file` ersetzt bewusst den ganzen Inhalt.
-- **Ignorierte Dateinamen:** Overleaf nimmt über diese Schnittstelle keine
-  Hilfsdateien wie `.aux`, `.log`, `.bbl` oder versteckte Dateien an. Der
-  Server meldet das als Fehler.
-- **Kompilieren:** Der Server kompiliert in einem eigenen Arbeitsordner des
-  Compile-Dienstes. PDFs, die Nutzer im Editor erzeugen, bleiben unberührt.
-  Die PDF des letzten Laufs hält der Server nur im Speicher fest; nach einem
-  Neustart muss erneut kompiliert werden.
-- **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
-  wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
-- **Kommentare und Änderungsverfolgung:** Die Review-Funktion von Overleaf
-  (Kommentare am Text, „Track changes“) gehört zu Server Pro; in der
-  Community Edition blendet der Editor sie aus. Der Server bietet deshalb
-  keine Kommentare an, sondern den Projekt-Chat: Ein Assistent kann dort
-  Anmerkungen mit Datei und Zeile hinterlassen, statt selbst zu ändern.
-- **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
-  `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
-  Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
-  alten. Der Verlauf der alten Datei bleibt unter dem alten Namen erhalten.
-- **DOIs:** `add_reference` fragt `https://doi.org` (und darüber Crossref,
-  DataCite usw.). Der Server braucht dafür Internetzugang.
-- **Upgrades:** Der Server nutzt interne Schnittstellen von Overleaf. Nach
-  einem Upgrade den Smoke-Test ausführen.
+## Configuration
 
-## Entwicklung
+All settings go into `config/overleaf-mcp.env`; see
+[`deploy/overleaf-mcp.env.example`](deploy/overleaf-mcp.env.example).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MCP_TOKEN` | – | Server token, at least 32 characters |
+| `OVERLEAF_USER_EMAIL` | – | Account the server token acts as |
+| `WEB_API_USER`, `WEB_API_PASSWORD` | – | Must match Overleaf's `config/variables.env` |
+| `PUBLIC_URL` | – | Public address without `/mcp`, for links |
+| `ALLOW_TOKEN_IN_PATH` | `false` | Accept keys in the URL (claude.ai, ChatGPT) |
+| `USER_KEYS` | `true` | Personal keys at `/mcp/keys` |
+| `ADMIN_PAGE` | `true` | Admin pages at `/mcp/admin` |
+| `USAGE_LOG_DAYS` | `90` | Days to keep the usage log, `0` = off |
+| `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
+| `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
+| `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
+
+## Development
 
 ```bash
 npm install
@@ -444,13 +430,19 @@ npm install
 npm test
 ```
 
-```bash
-MCP_TOKEN=... OVERLEAF_USER_EMAIL=... WEB_API_USER=overleaf WEB_API_PASSWORD=... node src/server.js
-```
-
-Der Server muss dabei im Netzwerk-Namespace eines laufenden
-`sharelatex`-Containers laufen, z. B.:
+The server has to run in the network namespace of a running `sharelatex`
+container, for example:
 
 ```bash
 docker run --rm --network container:sharelatex -v "$PWD":/app -w /app --env-file .env node:22-alpine node src/server.js
 ```
+
+Issues and pull requests are welcome. For security problems see
+[SECURITY.md](SECURITY.md).
+
+## License
+
+GNU Affero General Public License v3.0 or later, see [LICENSE](LICENSE). If
+you change the server and let others use it, you have to offer them the
+source code of your version. The pages under `/mcp` link to the source for
+that (`SOURCE_URL`).
