@@ -40,6 +40,7 @@ or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 | `edit_file` | Replace pieces of text; each must occur exactly once |
 | `write_file` | Create or replace a text file; missing folders are created |
 | `upload_file` | Upload a binary file (image, PDF figure …) as Base64 |
+| `create_upload_link` | A link, valid for 15 minutes, to which the client sends one binary file with `curl --upload-file` (no Base64 through the model) |
 | `delete_file` | Delete a file or folder |
 | `create_project` | Create a project, optionally with content for `main.tex` |
 | `trash_project` | Move a project to the user's Overleaf trash (can be restored) |

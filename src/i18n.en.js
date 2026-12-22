@@ -158,6 +158,7 @@ export const EN = {
   "Datei geschrieben": "Wrote a file",
   "Datei bearbeitet": "Edited a file",
   "Datei hochgeladen": "Uploaded a file",
+  "Upload-Link erzeugt": "Created an upload link",
   "Datei gelöscht": "Deleted a file",
   "Projekt in den Papierkorb": "Moved a project to the trash",
   "Projekt wiederhergestellt": "Restored a project",

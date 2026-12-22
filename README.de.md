@@ -35,6 +35,7 @@ Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
 | `edit_file` | Textstellen ersetzen; jede Stelle muss genau einmal vorkommen |
 | `write_file` | Textdatei anlegen oder komplett ersetzen; fehlende Ordner werden angelegt |
 | `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
+| `create_upload_link` | 15 Minuten gültiger Link, an den der Client eine Binärdatei per `curl --upload-file` schickt (kein Base64 durch das Modell) |
 | `delete_file` | Datei oder Ordner löschen |
 | `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` |
 | `trash_project` | Projekt in den eigenen Overleaf-Papierkorb verschieben (wiederherstellbar) |
