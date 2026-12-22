@@ -375,30 +375,43 @@ Anyone who knows that URL has the key's access; treat it like a password.
 ## Good to know
 
 - **Keys are as good as a password** for their account, within their limits.
-- **History:** changes to existing documents appear in the history as "You
-  (via Git)", new and deleted files as changes of the account. Overleaf shows
-  everybody with the document open a "Document updated externally" dialog for
-  changes over the internal interface and only skips it for the git bridge,
-  so the server presents itself as the git bridge. With
-  `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` the dialog comes back and changes are
-  no longer marked "via Git".
-- **Typing at the same time:** `edit_file` reads the document and writes it
-  back at once. Overleaf applies only the difference, so other people's typing
-  is kept, except a keystroke in the very milliseconds in between.
-  `write_file` replaces the whole content on purpose.
+- **Typing at the same time:** `edit_file` and `add_reference` send their
+  change to Overleaf the way the editor sends keystrokes: as an operation on
+  the version they read. Overleaf merges it with what others typed in the
+  meantime, so nothing anybody types is lost, and open editors show the change
+  like a collaborator's typing. This uses Overleaf's internal update queue in
+  Redis (as of Overleaf 6.3). If that does not work (another Overleaf version,
+  Redis not reachable), the server writes the whole document instead, where a
+  keystroke typed in the very same moment can be lost, and logs it.
+  `OT_EDITS=false` always writes whole documents. `write_file` replaces the
+  whole content on purpose.
+- **History:** edits with `edit_file` and `add_reference` appear in the
+  history as edits of the account, like typing in the editor. Whole documents
+  (`write_file`, `restore_file`) appear as "You (via Git)", new and deleted
+  files as changes of the account. Overleaf shows everybody with the document
+  open a "Document updated externally" dialog when a whole document is
+  replaced over the internal interface and only skips it for the git bridge,
+  so the server presents itself as the git bridge there. With
+  `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` the dialog comes back and those
+  changes are no longer marked "via Git".
 - **Ignored file names:** Overleaf refuses auxiliary files like `.aux`,
   `.log`, `.bbl` and hidden files over this interface; the server reports it.
 - **Compiling:** the server compiles in its own work folder of the compile
-  service; PDFs that people make in the editor are untouched. It keeps the
-  last PDF only in memory, so compile again after a restart.
+  service; PDFs that people make in the editor are untouched. It remembers the
+  last compile of each project in MongoDB (collection `mcpLastCompiles`, kept
+  30 days), so `get_compile_log`, `view_pdf` and download links still work
+  after a restart. The PDF itself stays with the compile service; if that has
+  cleaned it up, `view_pdf` and the download link compile again.
 - **Comments and track changes** are part of Server Pro; the Community
   Edition editor hides them. Instead the server offers the project chat, where
   an assistant can leave notes with file and line instead of changing things.
 - **Moving files:** Overleaf has no internal interface for it, so `move_file`
   creates the file anew and then deletes the old one. The history shows a new
   file; the old file's history stays under its old name.
-- **DOIs:** `add_reference` asks `https://doi.org` (and through it Crossref,
-  DataCite and so on), so the server needs internet access.
+- **DOIs:** `add_reference` asks `https://doi.org`, which forwards to the
+  registry of the DOI (Crossref, or `data.crosscite.org` for DataCite DOIs
+  such as arXiv's), so the server needs internet access to those hosts. arXiv
+  papers can also be given as `arXiv:1706.03762` or an arxiv.org link.
 - **Upgrades:** the server uses internal interfaces of Overleaf. Check the
   status page after an upgrade and run the smoke test.
 

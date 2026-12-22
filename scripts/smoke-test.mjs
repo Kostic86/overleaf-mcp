@@ -87,6 +87,22 @@ const ambiguous = await call('edit_file', {
 })
 check('edit_file refuses ambiguous old_text', ambiguous.isError, ambiguous.text)
 
+// Edits at the same moment all read the same version; each must survive
+// (they are merged like keystrokes, not written over each other)
+await call('write_file', {
+  project,
+  path: 'concurrent.tex',
+  content: Array.from({ length: 6 }, (_, i) => `Line ${i}.`).join('\n') + '\n',
+})
+await Promise.all(
+  Array.from({ length: 6 }, (_, i) =>
+    call('edit_file', { project, path: 'concurrent.tex', edits: [{ old_text: `Line ${i}.`, new_text: `Line ${i} edited.` }] })
+  )
+)
+const concurrent = await call('read_file', { project, path: 'concurrent.tex' })
+const lost = Array.from({ length: 6 }, (_, i) => i).filter(i => !concurrent.text.includes(`Line ${i} edited.`))
+check('simultaneous edit_file calls all arrive', lost.length === 0, lost.length ? `lost: ${lost.join(', ')}` : '')
+
 const read = await call('read_file', { project, path: 'main.tex', line_numbers: true })
 check('read_file sees edit', read.text.includes('\\input{sections/intro}'))
 

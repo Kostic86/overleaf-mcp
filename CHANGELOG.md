@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `edit_file` and `add_reference` send their change as an operation on the
+  version they read, like the editor does for keystrokes. Text that others
+  type at the same moment is no longer lost. Falls back to writing the whole
+  document if Overleaf does not take operations this way; `OT_EDITS=false`
+  turns it off. These edits now appear in the history as the account's own
+  edits instead of "via Git".
+- The last compile of each project is kept in MongoDB (`mcpLastCompiles`), so
+  `get_compile_log`, `view_pdf` and PDF download links work after a restart.
+  If the compile service has cleaned up the PDF, they compile again.
+- `add_reference` accepts arXiv identifiers (`arXiv:1706.03762`) and arxiv.org
+  links.
+
 ## 1.1.0
 
 - The web pages (`/mcp/keys` and the admin pages) are now in English and

@@ -416,26 +416,37 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
 
 - **Schlüssel und Token sind so viel wert wie ein Passwort** für das
   jeweilige Konto. Wer sie hat, kann lesen, ändern und löschen.
-- **Verlauf:** Änderungen an bestehenden Dokumenten erscheinen im
-  Versionsverlauf als „You (via Git)“, neue und gelöschte Dateien als
-  Änderung des Kontos. Grund: Overleaf zeigt bei Änderungen über die interne
-  Schnittstelle allen, die das Dokument offen haben, den Dialog „Document
-  Updated Externally“ und unterdrückt ihn nur für die Git-Bridge. Der Server
-  gibt sich deshalb als Git-Bridge aus. Mit
-  `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` erscheint der Dialog wieder, und die
-  Änderungen werden nicht mehr als „via Git“ markiert.
-- **Gleichzeitiges Tippen:** `edit_file` liest das Dokument und schreibt es
-  sofort zurück. Overleaf übernimmt nur den Unterschied, Eingaben anderer
-  bleiben also erhalten. Tippt jemand genau in den Millisekunden zwischen
-  Lesen und Schreiben, kann dieser eine Tastendruck verloren gehen.
-  `write_file` ersetzt bewusst den ganzen Inhalt.
+- **Gleichzeitiges Tippen:** `edit_file` und `add_reference` schicken ihre
+  Änderung so an Overleaf, wie der Editor Tastendrücke schickt: als Operation
+  auf die Version, die sie gelesen haben. Overleaf führt sie mit dem zusammen,
+  was andere inzwischen getippt haben. Dabei geht nichts verloren, und offene
+  Editoren zeigen die Änderung wie das Tippen eines Mitautors. Dafür nutzt der
+  Server die interne Warteschlange von Overleaf in Redis (Stand Overleaf 6.3).
+  Klappt das nicht (andere Overleaf-Version, Redis nicht erreichbar), schreibt
+  der Server stattdessen das ganze Dokument und vermerkt das im Log; dann kann
+  ein Tastendruck genau im selben Moment verloren gehen. Mit `OT_EDITS=false`
+  schreibt er immer ganze Dokumente. `write_file` ersetzt bewusst den ganzen
+  Inhalt.
+- **Verlauf:** Änderungen mit `edit_file` und `add_reference` erscheinen im
+  Versionsverlauf als Änderung des Kontos, wie Tippen im Editor. Ganze
+  Dokumente (`write_file`, `restore_file`) erscheinen als „You (via Git)“, neue
+  und gelöschte Dateien als Änderung des Kontos. Grund: Overleaf zeigt allen,
+  die das Dokument offen haben, den Dialog „Document Updated Externally“, wenn
+  ein ganzes Dokument über die interne Schnittstelle ersetzt wird, und
+  unterdrückt ihn nur für die Git-Bridge. Der Server gibt sich dort deshalb als
+  Git-Bridge aus. Mit `SUPPRESS_EXTERNAL_UPDATE_NOTICE=false` erscheint der
+  Dialog wieder, und diese Änderungen werden nicht mehr als „via Git“
+  markiert.
 - **Ignorierte Dateinamen:** Overleaf nimmt über diese Schnittstelle keine
   Hilfsdateien wie `.aux`, `.log`, `.bbl` oder versteckte Dateien an. Der
   Server meldet das als Fehler.
 - **Kompilieren:** Der Server kompiliert in einem eigenen Arbeitsordner des
   Compile-Dienstes. PDFs, die Nutzer im Editor erzeugen, bleiben unberührt.
-  Die PDF des letzten Laufs hält der Server nur im Speicher fest; nach einem
-  Neustart muss erneut kompiliert werden.
+  Den letzten Lauf jedes Projekts merkt sich der Server in MongoDB (Sammlung
+  `mcpLastCompiles`, 30 Tage), sodass `get_compile_log`, `view_pdf` und
+  Download-Links auch nach einem Neustart funktionieren. Die PDF selbst liegt
+  beim Compile-Dienst; hat der sie schon aufgeräumt, kompilieren `view_pdf`
+  und der Download-Link neu.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
 - **Kommentare und Änderungsverfolgung:** Die Review-Funktion von Overleaf
@@ -447,8 +458,11 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
   alten. Der Verlauf der alten Datei bleibt unter dem alten Namen erhalten.
-- **DOIs:** `add_reference` fragt `https://doi.org` (und darüber Crossref,
-  DataCite usw.). Der Server braucht dafür Internetzugang.
+- **DOIs:** `add_reference` fragt `https://doi.org`, das an die
+  Registrierungsstelle weiterleitet (Crossref, oder `data.crosscite.org` für
+  DataCite-DOIs wie die von arXiv). Der Server braucht dafür Internetzugang zu
+  diesen Hosts. arXiv-Artikel gehen auch als `arXiv:1706.03762` oder als
+  arxiv.org-Link.
 - **Upgrades:** Der Server nutzt interne Schnittstellen von Overleaf. Nach
   einem Upgrade den Smoke-Test ausführen.
 

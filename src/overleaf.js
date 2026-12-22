@@ -16,8 +16,17 @@
 import { randomBytes } from 'node:crypto'
 import { MongoClient, ObjectId } from 'mongodb'
 import { createClient as createRedisClient } from 'redis'
+import { docHash, textOp } from './textops.js'
 
 export class OverleafError extends Error {}
+
+/** The edit never reached document-updater; nothing was changed. */
+class EditNotProcessedError extends Error {}
+
+// How long to wait for document-updater to confirm an edit
+const EDIT_CONFIRM_MS = 10000
+// After document-updater reported an error for the document
+const EDIT_ERROR_GRACE_MS = 1500
 
 const ACCESS_FIELDS = [
   ['owner_ref', 'owner'],
@@ -701,9 +710,11 @@ export class Overleaf {
   // Documents (document-updater)
   // ---------------------------------------------------------------------
 
-  async getDoc(projectId, docId) {
+  /** { lines, version, type, … }; with fromVersion also the ops since then. */
+  async getDoc(projectId, docId, { fromVersion } = {}) {
+    const query = fromVersion != null ? `?fromVersion=${Number(fromVersion)}` : ''
     const res = await fetch(
-      `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}`
+      `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}${query}`
     )
     await checkResponse(res, 'Reading document')
     return await res.json()
@@ -735,6 +746,132 @@ export class Overleaf {
       throw new OverleafError('Document is too large')
     }
     await checkResponse(res, 'Writing document')
+  }
+
+  /**
+   * Change a document from the content read with getDoc to newText.
+   *
+   * The change goes to Overleaf as an operation on the version that was
+   * read, the way the editor sends keystrokes. Overleaf merges it with
+   * whatever others typed since then, so nothing they type is lost, and
+   * open editors show the change like a collaborator's typing.
+   *
+   * Falls back to setDocText (which can lose a keystroke typed in the
+   * same moment) when the document is not a plain text OT document, when
+   * Redis cannot be reached, or when document-updater does not take
+   * operations this way (another Overleaf version, OT_EDITS=false).
+   */
+  async changeDocText(projectId, docId, doc, newText) {
+    this.assertKeyMayChange(projectId)
+    const oldText = doc.lines.join('\n')
+    if (oldText === newText) return 'unchanged'
+    const canUseOt =
+      this.config.otEdits !== false &&
+      !this.shared.otUnavailable &&
+      (doc.type == null || doc.type === 'sharejs-text-ot') &&
+      Number.isInteger(doc.version)
+    if (canUseOt) {
+      try {
+        await this.submitTextOp(projectId, docId, doc.version, textOp(oldText, newText), docHash(newText))
+        return 'ot'
+      } catch (err) {
+        if (!(err instanceof EditNotProcessedError)) throw err
+        if (err.permanent) {
+          this.shared.otUnavailable = true
+          console.error(`Edits as operations do not work here (${err.message}); writing whole documents from now on`)
+        } else {
+          console.error(`Edit as operation not possible (${err.message}); writing the whole document`)
+        }
+      }
+    }
+    await this.setDocText(projectId, docId, newText)
+    return 'set'
+  }
+
+  /**
+   * Queue a ShareJS text op for document-updater the way real-time does for
+   * the editor (Overleaf 6.3: per-project queue, results on editor-events)
+   * and wait until it is applied.
+   */
+  async submitTextOp(projectId, docId, version, op, hash) {
+    let redis
+    try {
+      redis = await this._redis()
+    } catch (err) {
+      throw new EditNotProcessedError(`Redis: ${err.message}`)
+    }
+    const source = `overleaf-mcp-${randomBytes(8).toString('hex')}`
+    const update = JSON.stringify({
+      doc: docId,
+      op,
+      v: version,
+      hash,
+      meta: { source, user_id: this.userId.toString() },
+    })
+    const queueKey = `PendingProjectUpdates:{${projectId}}`
+
+    const subscriber = redis.duplicate()
+    subscriber.on('error', () => {})
+    let settle
+    let errorMessage = null
+    const outcome = new Promise(resolve => (settle = resolve))
+    let timer = setTimeout(() => settle('timeout'), this.config.editConfirmMs ?? EDIT_CONFIRM_MS)
+    const listener = message => {
+      let data
+      try {
+        data = JSON.parse(message)
+      } catch {
+        return
+      }
+      if (data.doc_id !== docId) return
+      if (data.op?.meta?.source === source) {
+        settle('applied')
+      } else if (data.error && !errorMessage) {
+        // Maybe ours, maybe someone else's: look again shortly
+        errorMessage = data.error
+        clearTimeout(timer)
+        timer = setTimeout(() => settle('timeout'), this.config.editErrorGraceMs ?? EDIT_ERROR_GRACE_MS)
+      }
+    }
+    try {
+      try {
+        await subscriber.connect()
+        await subscriber.subscribe(['editor-events', `editor-events:${projectId}`], listener)
+        // Same order as real-time: the update first, then the project marker
+        await redis.rPush(queueKey, update)
+        await redis.rPush('pending-updates-list', projectId)
+      } catch (err) {
+        await redis.lRem(queueKey, 1, update).catch(() => {})
+        throw new EditNotProcessedError(`Redis: ${err.message}`)
+      }
+      if ((await outcome) === 'applied') return
+
+      // Not confirmed in time. Still waiting in the queue means document-updater
+      // does not read it: take it back, nothing has changed.
+      if ((await redis.lRem(queueKey, 1, update)) > 0) {
+        const notProcessed = new EditNotProcessedError('document-updater did not take the operation')
+        notProcessed.permanent = !errorMessage
+        throw notProcessed
+      }
+      // Taken from the queue: look for it among the document's recent ops
+      if (await this._opWasApplied(projectId, docId, version, source)) return
+      if (errorMessage) throw new OverleafError(`Overleaf rejected the change: ${errorMessage}. Nothing was changed.`)
+      throw new OverleafError(
+        'Overleaf took the change but did not confirm it in time. Read the file to check whether it arrived.'
+      )
+    } finally {
+      clearTimeout(timer)
+      subscriber.destroy?.()
+    }
+  }
+
+  async _opWasApplied(projectId, docId, version, source) {
+    try {
+      const doc = await this.getDoc(projectId, docId, { fromVersion: version })
+      return (doc.ops || []).some(op => op.meta?.source === source)
+    } catch {
+      return false
+    }
   }
 
   // ---------------------------------------------------------------------

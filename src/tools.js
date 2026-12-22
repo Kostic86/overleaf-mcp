@@ -17,9 +17,6 @@ const MAX_INLINE_IMAGE_BYTES = 1024 * 1024
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 const LINK_LIFETIME_SECONDS = 60 * 60
 
-// Last compile per project, kept in memory for get_compile_log and links
-const lastCompiles = new Map()
-
 export function text(value) {
   return {
     content: [
@@ -92,51 +89,47 @@ export function verifyDownloadLink(config, projectId, kind, { user, expires, sig
   return expected.length === given.length && timingSafeEqual(expected, given)
 }
 
-export function getLastCompile(projectId) {
-  return lastCompiles.get(projectId) || null
-}
-
 /** Compile and remember the result for get_compile_log, view_pdf and links. */
-async function compileAndRemember(overleaf, project, options) {
+async function compileAndRemember(overleaf, compiles, project, options) {
   const result = await overleaf.compile(project, options)
   const pdf = result.outputFiles.find(f => f.path === 'output.pdf')
-  lastCompiles.set(project._id.toString(), {
+  const last = await compiles.set(project._id.toString(), {
     at: new Date().toISOString(),
     status: result.status,
     logText: result.logText,
     pdfUrlPath: pdf?.urlPath || null,
   })
-  return { result, pdf }
+  return { result, pdf, last }
 }
 
 /**
- * The PDF of the last compile through this server, compiling first when
- * asked to, when there is none yet, or when the compile service has
- * already removed the output.
+ * The PDF of the last compile through this server as a fetch Response,
+ * compiling first when asked to, when there is none yet, or when the
+ * compile service has already removed the output (for example after a
+ * restart of Overleaf). Also used by the download links.
  */
-async function getPdfBuffer(overleaf, project, { compileFirst = false } = {}) {
+export async function fetchLastPdf(overleaf, compiles, project, { compileFirst = false } = {}) {
   const projectId = project._id.toString()
   let compiled = false
-  if (compileFirst || !getLastCompile(projectId)?.pdfUrlPath) {
-    await compileAndRemember(overleaf, project, {})
+  let last = compileFirst ? null : await compiles.get(projectId)
+  if (!last?.pdfUrlPath) {
+    ;({ last } = await compileAndRemember(overleaf, compiles, project, {}))
     compiled = true
   }
   const fetchPdf = async () => {
-    const last = getLastCompile(projectId)
     if (!last?.pdfUrlPath) {
       throw new OverleafError(
         `The compile produced no PDF (status ${last?.status}). Run compile to see the errors.`
       )
     }
-    const res = await overleaf.fetchOutput(last.pdfUrlPath)
-    return Buffer.from(await res.arrayBuffer())
+    return overleaf.fetchOutput(last.pdfUrlPath)
   }
   try {
-    return { buffer: await fetchPdf(), compiled }
+    return { response: await fetchPdf(), compiled, last }
   } catch (err) {
-    if (compiled || err instanceof OverleafError && /produced no PDF/.test(err.message)) throw err
-    await compileAndRemember(overleaf, project, {})
-    return { buffer: await fetchPdf(), compiled: true }
+    if (compiled || (err instanceof OverleafError && /produced no PDF/.test(err.message))) throw err
+    ;({ last } = await compileAndRemember(overleaf, compiles, project, {}))
+    return { response: await fetchPdf(), compiled: true, last }
   }
 }
 
@@ -151,7 +144,7 @@ export const pathArg = z
   .string()
   .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
 
-export function registerTools(server, overleaf, config) {
+export function registerTools(server, overleaf, config, compiles) {
   server.registerTool(
     'list_projects',
     {
@@ -345,7 +338,8 @@ export function registerTools(server, overleaf, config) {
       if (!entry) throw new OverleafError(`File not found: ${path}`)
       if (entry.type !== 'doc') throw new OverleafError(`${path} is not a text document`)
 
-      let content = await overleaf.getDocText(projectId, entry.id)
+      const doc = await overleaf.getDoc(projectId, entry.id)
+      let content = doc.lines.join('\n')
       edits.forEach(({ old_text, new_text }, i) => {
         const count = countOccurrences(content, old_text)
         if (count !== 1) {
@@ -355,7 +349,9 @@ export function registerTools(server, overleaf, config) {
         }
         content = content.replace(old_text, () => new_text)
       })
-      await overleaf.setDocText(projectId, entry.id, content)
+      // Sent as an operation on the version read above, so text others
+      // type meanwhile is merged in, not overwritten
+      await overleaf.changeDocText(projectId, entry.id, doc, content)
       return text(`Applied ${edits.length} edit(s) to ${entry.path}`)
     })
   )
@@ -509,7 +505,7 @@ export function registerTools(server, overleaf, config) {
     handle(async ({ project: ref, root_file, compiler, draft }) => {
       const project = await overleaf.getProject(ref)
       const projectId = project._id.toString()
-      const { result, pdf } = await compileAndRemember(overleaf, project, {
+      const { result, pdf } = await compileAndRemember(overleaf, compiles, project, {
         rootPath: root_file,
         compiler,
         draft,
@@ -560,8 +556,8 @@ export function registerTools(server, overleaf, config) {
     },
     handle(async ({ project: ref, pages, dpi = 100, compile }) => {
       const project = await overleaf.getProject(ref)
-      const { buffer, compiled } = await getPdfBuffer(overleaf, project, { compileFirst: compile })
-      const pdf = await openPdf(buffer)
+      const { response, compiled, last } = await fetchLastPdf(overleaf, compiles, project, { compileFirst: compile })
+      const pdf = await openPdf(Buffer.from(await response.arrayBuffer()))
       try {
         let numbers
         try {
@@ -570,7 +566,6 @@ export function registerTools(server, overleaf, config) {
           if (err instanceof PageSpecError) throw new OverleafError(err.message)
           throw err
         }
-        const last = getLastCompile(project._id.toString())
         const content = [
           {
             type: 'text',
@@ -674,7 +669,7 @@ export function registerTools(server, overleaf, config) {
     },
     handle(async ({ project: ref, tail_lines, filter }) => {
       const project = await overleaf.getProject(ref)
-      const last = getLastCompile(project._id.toString())
+      const last = await compiles.get(project._id.toString())
       if (!last) throw new OverleafError('No compile yet; call compile first')
       let lines = last.logText.split('\n')
       if (filter) lines = lines.filter(line => line.includes(filter))
@@ -698,7 +693,7 @@ export function registerTools(server, overleaf, config) {
     handle(async ({ project: ref, kind }) => {
       const project = await overleaf.getProject(ref)
       const projectId = project._id.toString()
-      if (kind === 'pdf' && !getLastCompile(projectId)?.pdfUrlPath) {
+      if (kind === 'pdf' && !(await compiles.get(projectId))?.pdfUrlPath) {
         throw new OverleafError('No PDF yet; call compile first')
       }
       const link = makeDownloadLink(config, projectId, kind, overleaf.userId)
