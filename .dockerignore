@@ -3,3 +3,6 @@ node_modules
 deploy
 *.md
 .env
+docs
+test
+.github

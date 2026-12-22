@@ -8,6 +8,8 @@ function required(name) {
   return value
 }
 
+import { sourceUrl } from './source.js'
+
 function trimSlash(url) {
   return url.replace(/\/+$/, '')
 }
@@ -44,6 +46,9 @@ export function loadConfig() {
     // Days to keep the log of tool calls (who, when, which tool and
     // project; no contents). 0 turns the log off.
     usageLogDays: logDays(process.env.USAGE_LOG_DAYS),
+    // Repository the pages link to as the source code (AGPL). Point it at
+    // your own repository if you run a changed version.
+    sourceUrl: sourceUrl(process.env.SOURCE_URL),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

@@ -15,6 +15,7 @@ import { adminRouter } from './adminPage.js'
 import { statusRoutes } from './statusPage.js'
 import { StatusService } from './status.js'
 import { UsageLog, instrumentServer } from './usage.js'
+import { VERSION } from './source.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -48,7 +49,7 @@ anything. If a change is needed, suggest it to the user instead.`
 
 function createServer(user, key) {
   const server = new McpServer(
-    { name: 'overleaf', version: '0.1.0' },
+    { name: 'overleaf', version: VERSION },
     { instructions: instructions(user.email, key) }
   )
   const scoped = overleaf.forUser(user._id, key)

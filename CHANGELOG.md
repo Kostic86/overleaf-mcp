@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0
+
+First public release. Tested with Overleaf Community Edition 6.3.4.
+
+- MCP server with 28 tools: read, search, edit and write files, upload and
+  delete, create, copy, rename and trash projects, compile with parsed errors,
+  PDF pages as images, project chat, version history with diff and restore,
+  word count, moving files, BibTeX from DOIs, download links.
+- Live editing through Overleaf's document updater; open editors see changes
+  at once.
+- Personal keys for every Overleaf user at `/mcp/keys`, optionally read-only,
+  limited to selected projects or with an expiry date.
+- Admin pages at `/mcp/admin`: users with details and actions, projects, a
+  log of all MCP calls, and a status page with self-check.
+- `deploy/install.sh` for the Overleaf Toolkit and `deploy/backup.sh` for
+  daily backups with rotation.
