@@ -72,3 +72,42 @@ test('fetchBibtex uses content negotiation and reports errors', async () => {
   await assert.rejects(fetchBibtex('10.1/none', { fetchFn: async () => new Response('', { status: 404 }) }), /DOI not found/)
   await assert.rejects(fetchBibtex('10.1/x', { fetchFn: async () => new Response('<html>', { status: 200 }) }), /No BibTeX/)
 })
+
+// As DataCite answers doi.org content negotiation for an arXiv DOI
+const DATACITE = `@misc{https://doi.org/10.48550/arxiv.1706.03762,
+  doi = {10.48550/ARXIV.1706.03762},
+  url = {https://arxiv.org/abs/1706.03762},
+  author = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, Lukasz and Polosukhin, Illia},
+  keywords = {Computation and Language (cs.CL), Machine Learning (cs.LG), FOS: Computer and information sciences, FOS: Computer and information sciences},
+  title = {Attention Is All You Need},
+  publisher = {arXiv},
+  year = {2017},
+  copyright = {arXiv.org perpetual, non-exclusive license}
+}`
+
+test('arXiv: identifiers and links become DataCite DOIs', () => {
+  assert.equal(normaliseDoi('arXiv:1706.03762'), '10.48550/arXiv.1706.03762')
+  assert.equal(normaliseDoi('arxiv:1706.03762v7'), '10.48550/arXiv.1706.03762')
+  assert.equal(normaliseDoi('https://arxiv.org/abs/2101.00001v2'), '10.48550/arXiv.2101.00001')
+  assert.equal(normaliseDoi('https://arxiv.org/pdf/2101.00001.pdf'), '10.48550/arXiv.2101.00001')
+  assert.equal(normaliseDoi('arXiv:hep-th/9901001'), '10.48550/arXiv.hep-th/9901001')
+  assert.equal(normaliseDoi('https://doi.org/10.48550/arXiv.1706.03762'), '10.48550/arXiv.1706.03762')
+  assert.throws(() => normaliseDoi('arXiv:not-an-id'), BibtexError)
+})
+
+test('a DataCite entry for an arXiv paper is read, keyed and found again', async () => {
+  const fetchFn = async url => {
+    assert.equal(url, 'https://doi.org/10.48550/arXiv.1706.03762')
+    return new Response(DATACITE, { status: 200 })
+  }
+  const entry = parseEntry(await fetchBibtex(normaliseDoi('arXiv:1706.03762'), { fetchFn }))
+  assert.equal(entry.type, 'misc')
+  assert.equal(entry.key, 'https://doi.org/10.48550/arxiv.1706.03762')
+  assert.equal(entry.fields.find(([n]) => n === 'title')[1], '{Attention Is All You Need}')
+  assert.equal(entry.fields.length, 8)
+  entry.key = suggestKey(entry)
+  assert.equal(entry.key, 'vaswani2017')
+  // The registry writes the DOI in capitals; the same DOI is not added twice
+  const { dois } = scanBib(formatEntry(entry))
+  assert.equal(dois.get('10.48550/arxiv.1706.03762'), 'vaswani2017')
+})

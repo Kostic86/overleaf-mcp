@@ -5,10 +5,24 @@ export class BibtexError extends Error {}
 
 const DOI_PATTERN = /^10\.\d{4,9}\/\S+$/
 
-/** "https://doi.org/10.1/x", "doi:10.1/x" or "10.1/x" → "10.1/x". */
+// arXiv identifiers: 2101.00001 (since 2007) or hep-th/9901001 (before)
+const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?\/\d{7})(v\d+)?$/i
+
+/**
+ * "https://doi.org/10.1/x", "doi:10.1/x" or "10.1/x" → "10.1/x". arXiv
+ * papers may also be given as "arXiv:2101.00001" or an arxiv.org link;
+ * they have DataCite DOIs 10.48550/arXiv.<id> (without the version).
+ */
 export function normaliseDoi(input) {
-  const doi = String(input || '')
-    .trim()
+  const raw = String(input || '').trim()
+  const arxiv = raw
+    .replace(/^https?:\/\/(www\.)?(export\.)?arxiv\.org\/(abs|pdf)\//i, '')
+    .replace(/^arxiv:\s*/i, '')
+    .replace(/\.pdf$/i, '')
+  if (arxiv !== raw && ARXIV_ID.test(arxiv)) {
+    return `10.48550/arXiv.${ARXIV_ID.exec(arxiv)[1]}`
+  }
+  const doi = raw
     .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
     .replace(/^doi:\s*/i, '')
     .trim()

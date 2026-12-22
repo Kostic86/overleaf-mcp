@@ -16,9 +16,8 @@ const IMAGE_TYPES = {
 const MAX_INLINE_IMAGE_BYTES = 1024 * 1024
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 const LINK_LIFETIME_SECONDS = 60 * 60
-
-// Last compile per project, kept in memory for get_compile_log and links
-const lastCompiles = new Map()
+const UPLOAD_LINK_LIFETIME_SECONDS = 15 * 60
+export { MAX_UPLOAD_BYTES }
 
 export function text(value) {
   return {
@@ -92,51 +91,61 @@ export function verifyDownloadLink(config, projectId, kind, { user, expires, sig
   return expected.length === given.length && timingSafeEqual(expected, given)
 }
 
-export function getLastCompile(projectId) {
-  return lastCompiles.get(projectId) || null
+// Upload links: the path is part of the signature, so a link writes only
+// that one file. Checked again on use with the user's rights.
+export function makeUploadLink(config, projectId, path, userId) {
+  if (!config.publicUrl) return null
+  const expires = Math.floor(Date.now() / 1000) + UPLOAD_LINK_LIFETIME_SECONDS
+  const sig = sign(config.token, projectId, `upload:${path}`, expires, userId)
+  const q = new URLSearchParams({ path, user: String(userId), expires: String(expires), sig })
+  return `${config.publicUrl}/mcp/upload/${projectId}?${q}`
+}
+
+export function verifyUploadLink(config, projectId, { path, ...rest }) {
+  return typeof path === 'string' && path !== '' && verifyDownloadLink(config, projectId, `upload:${path}`, rest)
 }
 
 /** Compile and remember the result for get_compile_log, view_pdf and links. */
-async function compileAndRemember(overleaf, project, options) {
+async function compileAndRemember(overleaf, compiles, project, options) {
   const result = await overleaf.compile(project, options)
   const pdf = result.outputFiles.find(f => f.path === 'output.pdf')
-  lastCompiles.set(project._id.toString(), {
+  const last = await compiles.set(project._id.toString(), {
     at: new Date().toISOString(),
     status: result.status,
     logText: result.logText,
     pdfUrlPath: pdf?.urlPath || null,
   })
-  return { result, pdf }
+  return { result, pdf, last }
 }
 
 /**
- * The PDF of the last compile through this server, compiling first when
- * asked to, when there is none yet, or when the compile service has
- * already removed the output.
+ * The PDF of the last compile through this server as a fetch Response,
+ * compiling first when asked to, when there is none yet, or when the
+ * compile service has already removed the output (for example after a
+ * restart of Overleaf). Also used by the download links.
  */
-async function getPdfBuffer(overleaf, project, { compileFirst = false } = {}) {
+export async function fetchLastPdf(overleaf, compiles, project, { compileFirst = false } = {}) {
   const projectId = project._id.toString()
   let compiled = false
-  if (compileFirst || !getLastCompile(projectId)?.pdfUrlPath) {
-    await compileAndRemember(overleaf, project, {})
+  let last = compileFirst ? null : await compiles.get(projectId)
+  if (!last?.pdfUrlPath) {
+    ;({ last } = await compileAndRemember(overleaf, compiles, project, {}))
     compiled = true
   }
   const fetchPdf = async () => {
-    const last = getLastCompile(projectId)
     if (!last?.pdfUrlPath) {
       throw new OverleafError(
         `The compile produced no PDF (status ${last?.status}). Run compile to see the errors.`
       )
     }
-    const res = await overleaf.fetchOutput(last.pdfUrlPath)
-    return Buffer.from(await res.arrayBuffer())
+    return overleaf.fetchOutput(last.pdfUrlPath)
   }
   try {
-    return { buffer: await fetchPdf(), compiled }
+    return { response: await fetchPdf(), compiled, last }
   } catch (err) {
-    if (compiled || err instanceof OverleafError && /produced no PDF/.test(err.message)) throw err
-    await compileAndRemember(overleaf, project, {})
-    return { buffer: await fetchPdf(), compiled: true }
+    if (compiled || (err instanceof OverleafError && /produced no PDF/.test(err.message))) throw err
+    ;({ last } = await compileAndRemember(overleaf, compiles, project, {}))
+    return { response: await fetchPdf(), compiled: true, last }
   }
 }
 
@@ -151,7 +160,7 @@ export const pathArg = z
   .string()
   .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
 
-export function registerTools(server, overleaf, config) {
+export function registerTools(server, overleaf, config, compiles) {
   server.registerTool(
     'list_projects',
     {
@@ -345,7 +354,8 @@ export function registerTools(server, overleaf, config) {
       if (!entry) throw new OverleafError(`File not found: ${path}`)
       if (entry.type !== 'doc') throw new OverleafError(`${path} is not a text document`)
 
-      let content = await overleaf.getDocText(projectId, entry.id)
+      const doc = await overleaf.getDoc(projectId, entry.id)
+      let content = doc.lines.join('\n')
       edits.forEach(({ old_text, new_text }, i) => {
         const count = countOccurrences(content, old_text)
         if (count !== 1) {
@@ -355,7 +365,9 @@ export function registerTools(server, overleaf, config) {
         }
         content = content.replace(old_text, () => new_text)
       })
-      await overleaf.setDocText(projectId, entry.id, content)
+      // Sent as an operation on the version read above, so text others
+      // type meanwhile is merged in, not overwritten
+      await overleaf.changeDocText(projectId, entry.id, doc, content)
       return text(`Applied ${edits.length} edit(s) to ${entry.path}`)
     })
   )
@@ -381,6 +393,26 @@ export function registerTools(server, overleaf, config) {
       }
       await overleaf.putContents(project._id.toString(), path, buffer)
       return text(`Uploaded ${normalisePath(path)} (${buffer.length} bytes)`)
+    })
+  )
+
+  server.registerTool(
+    'create_upload_link',
+    {
+      title: 'Create upload link',
+      description:
+        'Get a link, valid for 15 minutes, that writes one binary file (image, PDF figure) into the project. ' +
+        'Use this instead of upload_file when you have the file on disk or in a code sandbox: send the raw bytes with ' +
+        '`curl -fsS --upload-file <local file> "<link>"`. Creates or replaces the file at path; missing folders are created. ' +
+        'The link can be reused until it expires, always for the same path.',
+      inputSchema: { project: projectArg, path: pathArg },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const link = makeUploadLink(config, project._id.toString(), normalisePath(path), overleaf.userId)
+      if (!link) throw new OverleafError('Upload links need PUBLIC_URL to be configured on the server')
+      return text(link)
     })
   )
 
@@ -509,7 +541,7 @@ export function registerTools(server, overleaf, config) {
     handle(async ({ project: ref, root_file, compiler, draft }) => {
       const project = await overleaf.getProject(ref)
       const projectId = project._id.toString()
-      const { result, pdf } = await compileAndRemember(overleaf, project, {
+      const { result, pdf } = await compileAndRemember(overleaf, compiles, project, {
         rootPath: root_file,
         compiler,
         draft,
@@ -560,8 +592,8 @@ export function registerTools(server, overleaf, config) {
     },
     handle(async ({ project: ref, pages, dpi = 100, compile }) => {
       const project = await overleaf.getProject(ref)
-      const { buffer, compiled } = await getPdfBuffer(overleaf, project, { compileFirst: compile })
-      const pdf = await openPdf(buffer)
+      const { response, compiled, last } = await fetchLastPdf(overleaf, compiles, project, { compileFirst: compile })
+      const pdf = await openPdf(Buffer.from(await response.arrayBuffer()))
       try {
         let numbers
         try {
@@ -570,7 +602,6 @@ export function registerTools(server, overleaf, config) {
           if (err instanceof PageSpecError) throw new OverleafError(err.message)
           throw err
         }
-        const last = getLastCompile(project._id.toString())
         const content = [
           {
             type: 'text',
@@ -674,7 +705,7 @@ export function registerTools(server, overleaf, config) {
     },
     handle(async ({ project: ref, tail_lines, filter }) => {
       const project = await overleaf.getProject(ref)
-      const last = getLastCompile(project._id.toString())
+      const last = await compiles.get(project._id.toString())
       if (!last) throw new OverleafError('No compile yet; call compile first')
       let lines = last.logText.split('\n')
       if (filter) lines = lines.filter(line => line.includes(filter))
@@ -698,7 +729,7 @@ export function registerTools(server, overleaf, config) {
     handle(async ({ project: ref, kind }) => {
       const project = await overleaf.getProject(ref)
       const projectId = project._id.toString()
-      if (kind === 'pdf' && !getLastCompile(projectId)?.pdfUrlPath) {
+      if (kind === 'pdf' && !(await compiles.get(projectId))?.pdfUrlPath) {
         throw new OverleafError('No PDF yet; call compile first')
       }
       const link = makeDownloadLink(config, projectId, kind, overleaf.userId)

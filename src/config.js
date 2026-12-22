@@ -9,6 +9,7 @@ function required(name) {
 }
 
 import { sourceUrl } from './source.js'
+import { languageSetting } from './i18n.js'
 
 function trimSlash(url) {
   return url.replace(/\/+$/, '')
@@ -49,6 +50,9 @@ export function loadConfig() {
     // Repository the pages link to as the source code (AGPL). Point it at
     // your own repository if you run a changed version.
     sourceUrl: sourceUrl(process.env.SOURCE_URL),
+    // Language of the web pages: auto (each browser's language, German or
+    // English, English otherwise), de or en
+    uiLanguage: languageSetting(process.env.UI_LANGUAGE),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 
@@ -97,5 +101,9 @@ export function loadConfig() {
     // default edits to existing documents are sent with that source.
     // Set to false to keep the dialog.
     suppressExternalNotice: process.env.SUPPRESS_EXTERNAL_UPDATE_NOTICE !== 'false',
+    // edit_file and add_reference send their changes as operations, like the
+    // editor, so that text others type at the same time is kept. Set to
+    // false to write whole documents instead (as write_file does).
+    otEdits: process.env.OT_EDITS !== 'false',
   }
 }

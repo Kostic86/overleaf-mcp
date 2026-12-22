@@ -7,7 +7,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
-import { registerTools, verifyDownloadLink, getLastCompile } from './tools.js'
+import { registerTools, verifyDownloadLink, verifyUploadLink, fetchLastPdf, MAX_UPLOAD_BYTES } from './tools.js'
+import { OverleafError } from './overleaf.js'
+import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
@@ -16,6 +18,7 @@ import { statusRoutes } from './statusPage.js'
 import { StatusService } from './status.js'
 import { UsageLog, instrumentServer } from './usage.js'
 import { VERSION } from './source.js'
+import { languageMiddleware } from './i18n.js'
 
 const config = loadConfig()
 const overleaf = new Overleaf(config)
@@ -24,6 +27,8 @@ const keyStore = new KeyStore(overleaf.db)
 await keyStore.init()
 const usageLog = new UsageLog(overleaf.db, { days: config.usageLogDays })
 await usageLog.init()
+const compiles = new CompileStore(overleaf.db)
+await compiles.init()
 
 // The account MCP_TOKEN acts as
 const tokenUserId = await overleaf.findUserIdByEmail(config.userEmail)
@@ -58,7 +63,7 @@ function createServer(user, key) {
     usageLog,
     resolveProject: ref => scoped.getProject(ref),
   })
-  registerTools(server, scoped, config)
+  registerTools(server, scoped, config, compiles)
   registerMoreTools(server, scoped)
   return server
 }
@@ -178,30 +183,57 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
   }
   try {
     // Runs with the access of the user the link was made for
-    const project = await overleaf.forUser(req.query.user).getProject(projectId)
+    const userView = overleaf.forUser(req.query.user)
+    const project = await userView.getProject(projectId)
     const safeName = project.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || 'project'
     if (kind === 'zip') {
       const upstream = await overleaf.fetchProjectZip(projectId)
       return pipe(upstream, res, 'application/zip', `${safeName}.zip`)
     }
-    const last = getLastCompile(projectId)
-    if (!last?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
-    const upstream = await overleaf.fetchOutput(last.pdfUrlPath)
-    return pipe(upstream, res, 'application/pdf', `${safeName}.pdf`)
+    if (!(await compiles.get(projectId))?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
+    // Compiles again if the compile service no longer has the PDF
+    const { response } = await fetchLastPdf(userView, compiles, project)
+    return pipe(response, res, 'application/pdf', `${safeName}.pdf`)
   } catch (err) {
     console.error(err)
     if (!res.headersSent) res.status(500).send('Download failed')
   }
 })
 
+// Raw body, any content type: curl --upload-file sends none or a guessed one
+app.put(
+  '/mcp/upload/:projectId',
+  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
+  async (req, res) => {
+    const { projectId } = req.params
+    if (!/^[0-9a-f]{24}$/.test(projectId) || !verifyUploadLink(config, projectId, req.query)) {
+      return res.status(403).send('Link invalid or expired\n')
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).send('Empty body; send the file with curl --upload-file\n')
+    }
+    try {
+      // The user's rights now, not when the link was made
+      const userView = overleaf.forUser(req.query.user)
+      await userView.getProject(projectId, { write: true })
+      await userView.putContents(projectId, req.query.path, req.body)
+      res.send(`Uploaded ${req.query.path} (${req.body.length} bytes)\n`)
+    } catch (err) {
+      if (err instanceof OverleafError) return res.status(400).send(`${err.message}\n`)
+      console.error(err)
+      res.status(500).send('Upload failed\n')
+    }
+  }
+)
+
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
-  app.use('/mcp/keys', keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
+  app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
 }
 const status = new StatusService(config, overleaf)
 if (config.adminPage) {
   const extraRoutes = [statusRoutes({ config, status })]
-  app.use('/mcp/admin', adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
+  app.use('/mcp/admin', languageMiddleware(config.uiLanguage), adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
   if (config.selfCheck) status.startBackground()
 }
 
