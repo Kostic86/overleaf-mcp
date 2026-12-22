@@ -7,7 +7,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { loadConfig } from './config.js'
 import { Overleaf } from './overleaf.js'
-import { registerTools, verifyDownloadLink, fetchLastPdf } from './tools.js'
+import { registerTools, verifyDownloadLink, verifyUploadLink, fetchLastPdf, MAX_UPLOAD_BYTES } from './tools.js'
+import { OverleafError } from './overleaf.js'
 import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { KeyStore } from './keys.js'
@@ -198,6 +199,32 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
     if (!res.headersSent) res.status(500).send('Download failed')
   }
 })
+
+// Raw body, any content type: curl --upload-file sends none or a guessed one
+app.put(
+  '/mcp/upload/:projectId',
+  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
+  async (req, res) => {
+    const { projectId } = req.params
+    if (!/^[0-9a-f]{24}$/.test(projectId) || !verifyUploadLink(config, projectId, req.query)) {
+      return res.status(403).send('Link invalid or expired\n')
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).send('Empty body; send the file with curl --upload-file\n')
+    }
+    try {
+      // The user's rights now, not when the link was made
+      const userView = overleaf.forUser(req.query.user)
+      await userView.getProject(projectId, { write: true })
+      await userView.putContents(projectId, req.query.path, req.body)
+      res.send(`Uploaded ${req.query.path} (${req.body.length} bytes)\n`)
+    } catch (err) {
+      if (err instanceof OverleafError) return res.status(400).send(`${err.message}\n`)
+      console.error(err)
+      res.status(500).send('Upload failed\n')
+    }
+  }
+)
 
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New tool `create_upload_link`: a link, valid for 15 minutes, that takes one
+  binary file by `PUT` (`curl --upload-file`). Images no longer have to pass
+  through the model as Base64, which fails for anything but small files. The
+  path is part of the signature, and the user's write access is checked again
+  when the file arrives.
 - `edit_file` and `add_reference` send their change as an operation on the
   version they read, like the editor does for keystrokes. Text that others
   type at the same moment is no longer lost. Falls back to writing the whole

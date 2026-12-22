@@ -100,6 +100,7 @@ const TOOL_LABELS = {
   write_file: N('Datei geschrieben'),
   edit_file: N('Datei bearbeitet'),
   upload_file: N('Datei hochgeladen'),
+  create_upload_link: N('Upload-Link erzeugt'),
   delete_file: N('Datei gelöscht'),
   trash_project: N('Projekt in den Papierkorb'),
   restore_project: N('Projekt wiederhergestellt'),

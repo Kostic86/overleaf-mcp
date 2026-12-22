@@ -16,6 +16,8 @@ const IMAGE_TYPES = {
 const MAX_INLINE_IMAGE_BYTES = 1024 * 1024
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 const LINK_LIFETIME_SECONDS = 60 * 60
+const UPLOAD_LINK_LIFETIME_SECONDS = 15 * 60
+export { MAX_UPLOAD_BYTES }
 
 export function text(value) {
   return {
@@ -87,6 +89,20 @@ export function verifyDownloadLink(config, projectId, kind, { user, expires, sig
   const expected = Buffer.from(sign(config.token, projectId, kind, expires, user))
   const given = Buffer.from(String(sig || ''))
   return expected.length === given.length && timingSafeEqual(expected, given)
+}
+
+// Upload links: the path is part of the signature, so a link writes only
+// that one file. Checked again on use with the user's rights.
+export function makeUploadLink(config, projectId, path, userId) {
+  if (!config.publicUrl) return null
+  const expires = Math.floor(Date.now() / 1000) + UPLOAD_LINK_LIFETIME_SECONDS
+  const sig = sign(config.token, projectId, `upload:${path}`, expires, userId)
+  const q = new URLSearchParams({ path, user: String(userId), expires: String(expires), sig })
+  return `${config.publicUrl}/mcp/upload/${projectId}?${q}`
+}
+
+export function verifyUploadLink(config, projectId, { path, ...rest }) {
+  return typeof path === 'string' && path !== '' && verifyDownloadLink(config, projectId, `upload:${path}`, rest)
 }
 
 /** Compile and remember the result for get_compile_log, view_pdf and links. */
@@ -377,6 +393,26 @@ export function registerTools(server, overleaf, config, compiles) {
       }
       await overleaf.putContents(project._id.toString(), path, buffer)
       return text(`Uploaded ${normalisePath(path)} (${buffer.length} bytes)`)
+    })
+  )
+
+  server.registerTool(
+    'create_upload_link',
+    {
+      title: 'Create upload link',
+      description:
+        'Get a link, valid for 15 minutes, that writes one binary file (image, PDF figure) into the project. ' +
+        'Use this instead of upload_file when you have the file on disk or in a code sandbox: send the raw bytes with ' +
+        '`curl -fsS --upload-file <local file> "<link>"`. Creates or replaces the file at path; missing folders are created. ' +
+        'The link can be reused until it expires, always for the same path.',
+      inputSchema: { project: projectArg, path: pathArg },
+      annotations: { destructiveHint: true },
+    },
+    handle(async ({ project: ref, path }) => {
+      const project = await overleaf.getProject(ref, { write: true })
+      const link = makeUploadLink(config, project._id.toString(), normalisePath(path), overleaf.userId)
+      if (!link) throw new OverleafError('Upload links need PUBLIC_URL to be configured on the server')
+      return text(link)
     })
   )
 
