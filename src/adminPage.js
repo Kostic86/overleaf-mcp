@@ -27,6 +27,7 @@ import {
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
 import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
+import { lang, locale, t, N } from './i18n.js'
 import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
@@ -50,7 +51,7 @@ function fullName(u) {
 }
 
 function displayName(u) {
-  return fullName(u) || u?.email || 'gelöschtes Konto'
+  return fullName(u) || u?.email || t('gelöschtes Konto')
 }
 
 /** Last sign of life: lastActive (newer Overleaf versions) or the last login. */
@@ -61,8 +62,8 @@ function lastSeen(u) {
 
 function status(u) {
   return neverLoggedIn(u)
-    ? { key: 'never', label: 'Noch nie angemeldet' }
-    : { key: 'active', label: 'Aktiv' }
+    ? { key: 'never', label: N('Noch nie angemeldet') }
+    : { key: 'active', label: N('Aktiv') }
 }
 
 export function formatBytes(bytes) {
@@ -70,7 +71,7 @@ export function formatBytes(bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
   const value = bytes / 1024 ** i
-  return `${value.toLocaleString('de-DE', { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`
+  return `${value.toLocaleString(locale(), { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`
 }
 
 function sortValue(date) {
@@ -78,16 +79,16 @@ function sortValue(date) {
 }
 
 const ACCESS_LABELS = {
-  owner: 'Besitzer',
-  readAndWrite: 'Bearbeiten',
-  review: 'Überprüfen',
-  readOnly: 'Lesen',
+  owner: N('Besitzer'),
+  readAndWrite: N('Bearbeiten'),
+  review: N('Überprüfen'),
+  readOnly: N('Lesen'),
 }
 
 const PROJECT_STATES = {
-  active: { label: 'Aktiv', cls: 'active' },
-  archived: { label: 'Archiviert', cls: 'muted' },
-  trashed: { label: 'Im Papierkorb', cls: 'warn' },
+  active: { label: N('Aktiv'), cls: 'active' },
+  archived: { label: N('Archiviert'), cls: 'muted' },
+  trashed: { label: N('Im Papierkorb'), cls: 'warn' },
 }
 
 export function formToken(config, adminId) {
@@ -221,7 +222,7 @@ const TABLE_SCRIPT = `
           r.hidden = !ok
           if (ok) visible++
         })
-        if (count) count.textContent = visible + ' von ' + rows.length
+        if (count) count.textContent = (document.documentElement.dataset.count || '{n} / {total}').replace('{n}', visible).replace('{total}', rows.length)
       }
       if (filter) filter.addEventListener('input', apply)
       if (show) show.addEventListener('change', apply)
@@ -248,7 +249,7 @@ const TABLE_SCRIPT = `
       button.addEventListener('click', function () {
         navigator.clipboard.writeText(button.dataset.copy).then(function () {
           var label = button.textContent
-          button.textContent = 'Kopiert'
+          button.textContent = document.documentElement.dataset.copied || 'Copied'
           setTimeout(function () { button.textContent = label }, 1500)
         })
       })
@@ -263,31 +264,31 @@ const TABLE_SCRIPT = `
 
 export function layout({ title, admin, nonce, active, body }) {
   const nav = [
-    { key: 'users', href: `${BASE}/users`, label: 'Nutzer' },
-    { key: 'projects', href: `${BASE}/projects`, label: 'Projekte' },
-    { key: 'usage', href: `${BASE}/usage`, label: 'KI-Nutzung' },
+    { key: 'users', href: `${BASE}/users`, label: N('Nutzer') },
+    { key: 'projects', href: `${BASE}/projects`, label: N('Projekte') },
+    { key: 'usage', href: `${BASE}/usage`, label: N('KI-Nutzung') },
     ...extraNav,
   ]
     .map(
       item =>
-        `<a href="${item.href}"${item.key === active ? ' aria-current="page"' : ''}>${escapeHtml(item.label)}</a>`
+        `<a href="${item.href}"${item.key === active ? ' aria-current="page"' : ''}>${escapeHtml(t(item.label))}</a>`
     )
     .join('')
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${lang()}" data-copied="${escapeHtml(t('Kopiert'))}" data-count="${escapeHtml(t('{n} von {total}'))}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <meta name="robots" content="noindex">
-<title>${escapeHtml(title)} · Overleaf-Verwaltung</title>
+<title>${escapeHtml(title)} · ${t('Overleaf-Verwaltung')}</title>
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
 <header>
-  <strong>Overleaf · Verwaltung</strong>
-  <nav aria-label="Verwaltung">${nav}</nav>
-  <span>${escapeHtml(displayName(admin))} · <a href="/admin">Manage Site</a> · <a href="/admin/register">Nutzer registrieren</a> · <a href="/project">Zurück zu Overleaf</a></span>
+  <strong>${t('Overleaf · Verwaltung')}</strong>
+  <nav aria-label="${t('Verwaltung')}">${nav}</nav>
+  <span>${escapeHtml(displayName(admin))} · <a href="/admin">Manage Site</a> · <a href="/admin/register">${t('Nutzer registrieren')}</a> · <a href="/project">${t('Zurück zu Overleaf')}</a></span>
 </header>
 <main>
 ${body}
@@ -332,11 +333,11 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
   const activeSince = now.getTime() - ACTIVE_DAYS * DAY_MS
   const date = d => escapeHtml(d ? formatDate(d, config) : '–')
   const tiles = [
-    tile(rows.length, 'Konten'),
-    tile(rows.filter(r => r.lastSeen && r.lastSeen.getTime() >= activeSince).length, `aktiv in ${ACTIVE_DAYS} Tagen`),
-    tile(rows.filter(r => r.status.key === 'never').length, 'noch nie angemeldet'),
-    tile(rows.filter(r => r.isAdmin).length, 'Admins'),
-    tile(rows.filter(r => r.mcpKeys > 0).length, 'mit MCP-Schlüssel'),
+    tile(rows.length, t('Konten')),
+    tile(rows.filter(r => r.lastSeen && r.lastSeen.getTime() >= activeSince).length, t('aktiv in {n} Tagen', { n: ACTIVE_DAYS })),
+    tile(rows.filter(r => r.status.key === 'never').length, t('noch nie angemeldet')),
+    tile(rows.filter(r => r.isAdmin).length, t('Admins')),
+    tile(rows.filter(r => r.mcpKeys > 0).length, t('mit MCP-Schlüssel')),
   ].join('')
 
   const body = rows.length
@@ -344,62 +345,60 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
         .map(r => {
           const tags = [r.status.key, r.isAdmin && 'admin', r.mcpKeys > 0 && 'mcp'].filter(Boolean).join(' ')
           const link = r.passwordLink
-            ? `<div class="small">Link zum Passwortsetzen bis ${date(r.passwordLink.expiresAt)}</div>`
+            ? `<div class="small">${t('Link zum Passwortsetzen bis {date}', { date: date(r.passwordLink.expiresAt) })}</div>`
             : ''
           return `<tr data-filter="${escapeHtml(`${r.name} ${r.email}`.toLowerCase())}" data-tags="${tags}">
         <td data-sort="${escapeHtml((r.name || r.email).toLowerCase())}">
-          <div class="name"><a href="${BASE}/users/${r.id}">${escapeHtml(r.name || r.email)}</a>${r.isAdmin ? ' <span class="badge admin">Admin</span>' : ''}</div>
+          <div class="name"><a href="${BASE}/users/${r.id}">${escapeHtml(r.name || r.email)}</a>${r.isAdmin ? ` <span class="badge admin">${t('Admin')}</span>` : ''}</div>
           <div class="email">${escapeHtml(r.email)}</div>
         </td>
-        <td data-sort="${r.status.key}"><span class="badge ${r.status.key}">${escapeHtml(r.status.label)}</span>${link}</td>
+        <td data-sort="${r.status.key}"><span class="badge ${r.status.key}">${escapeHtml(t(r.status.label))}</span>${link}</td>
         <td data-sort="${sortValue(r.signUpDate)}">${date(r.signUpDate)}</td>
         <td data-sort="${sortValue(r.lastSeen)}">${date(r.lastSeen)}</td>
         <td data-sort="${r.loginCount}" class="num">${r.loginCount}</td>
         <td data-sort="${r.projectCount}" class="num">${r.projectCount}</td>
-        <td data-sort="${r.mcpKeys}" class="num">${r.mcpKeys ? `${r.mcpKeys}<div class="small">${r.mcpLastUsedAt ? date(r.mcpLastUsedAt) : 'nie benutzt'}</div>` : '–'}</td>
+        <td data-sort="${r.mcpKeys}" class="num">${r.mcpKeys ? `${r.mcpKeys}<div class="small">${r.mcpLastUsedAt ? date(r.mcpLastUsedAt) : t('nie benutzt')}</div>` : '–'}</td>
       </tr>`
         })
         .join('')
-    : '<tr><td colspan="7" class="muted">Keine Nutzer.</td></tr>'
+    : `<tr><td colspan="7" class="muted">${t('Keine Nutzer.')}</td></tr>`
 
   return layout({
-    title: 'Alle Nutzer',
+    title: t('Alle Nutzer'),
     admin,
     nonce,
     active: 'users',
     body: `
-  <h1>Alle Nutzer</h1>
+  <h1>${t('Alle Nutzer')}</h1>
   <div class="tiles">${tiles}</div>
   <section>
     <div class="tools">
-      <input type="search" id="filter" placeholder="Name oder E-Mail suchen" aria-label="Name oder E-Mail suchen">
-      <select id="show" aria-label="Anzeigen">
-        <option value="all">Alle</option>
-        <option value="active">Aktiv</option>
-        <option value="never">Noch nie angemeldet</option>
-        <option value="admin">Admins</option>
-        <option value="mcp">Mit MCP-Schlüssel</option>
+      <input type="search" id="filter" placeholder="${t('Name oder E-Mail suchen')}" aria-label="${t('Name oder E-Mail suchen')}">
+      <select id="show" aria-label="${t('Anzeigen')}">
+        <option value="all">${t('Alle')}</option>
+        <option value="active">${t('Aktiv')}</option>
+        <option value="never">${t('Noch nie angemeldet')}</option>
+        <option value="admin">${t('Admins')}</option>
+        <option value="mcp">${t('Mit MCP-Schlüssel')}</option>
       </select>
-      <a class="button" href="${BASE}/users.csv">CSV herunterladen</a>
+      <a class="button" href="${BASE}/users.csv">${t('CSV herunterladen')}</a>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
     <div class="scroll">
     <table data-sortable data-filter-input="filter" data-show-select="show" data-count="count">
       <thead><tr>
-        <th><button type="button">Name / E-Mail</button></th>
-        <th><button type="button">Status</button></th>
-        <th aria-sort="descending"><button type="button">Registriert</button></th>
-        <th><button type="button">Zuletzt aktiv</button></th>
-        <th class="num"><button type="button">Logins</button></th>
-        <th class="num"><button type="button">Projekte</button></th>
-        <th class="num"><button type="button">MCP-Schlüssel</button></th>
+        <th><button type="button">${t('Name / E-Mail')}</button></th>
+        <th><button type="button">${t('Status')}</button></th>
+        <th aria-sort="descending"><button type="button">${t('Registriert')}</button></th>
+        <th><button type="button">${t('Zuletzt aktiv')}</button></th>
+        <th class="num"><button type="button">${t('Logins')}</button></th>
+        <th class="num"><button type="button">${t('Projekte')}</button></th>
+        <th class="num"><button type="button">${t('MCP-Schlüssel')}</button></th>
       </tr></thead>
       <tbody>${body}</tbody>
     </table>
     </div>
-    <p class="muted small">„Projekte“ zählt die Projekte, die der Person gehören. „Zuletzt aktiv“ ist der letzte Login
-    oder, bei neueren Overleaf-Versionen, die letzte Aktivität. „Noch nie angemeldet“: Das Konto wurde angelegt,
-    z. B. über „Nutzer registrieren“, aber noch nie benutzt. Ein Klick auf den Namen öffnet Details und Aktionen.</p>
+    <p class="muted small">${t('„Projekte“ zählt die Projekte, die der Person gehören. „Zuletzt aktiv“ ist der letzte Login oder, bei neueren Overleaf-Versionen, die letzte Aktivität. „Noch nie angemeldet“: Das Konto wurde angelegt, z. B. über „Nutzer registrieren“, aber noch nie benutzt. Ein Klick auf den Namen öffnet Details und Aktionen.')}</p>
   </section>`,
   })
 }
@@ -407,12 +406,12 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
 export function renderUsersCsv(rows) {
   const iso = d => (d ? d.toISOString() : '')
   return toCsv([
-    ['Name', 'E-Mail', 'Admin', 'Status', 'Registriert', 'Zuletzt aktiv', 'Logins', 'Projekte', 'MCP-Schlüssel', 'MCP zuletzt benutzt'],
+    [t('Name'), t('E-Mail'), t('Admin'), t('Status'), t('Registriert'), t('Zuletzt aktiv'), t('Logins'), t('Projekte'), t('MCP-Schlüssel'), t('MCP zuletzt benutzt')],
     ...rows.map(r => [
       r.name,
       r.email,
-      r.isAdmin ? 'ja' : 'nein',
-      r.status.label,
+      r.isAdmin ? t('ja') : t('nein'),
+      t(r.status.label),
       iso(r.signUpDate),
       iso(r.lastSeen),
       r.loginCount,
@@ -424,10 +423,10 @@ export function renderUsersCsv(rows) {
 }
 
 const DONE_MESSAGES = {
-  'admin-on': 'Das Konto hat jetzt Admin-Rechte.',
-  'admin-off': 'Die Admin-Rechte wurden entzogen.',
-  'key-revoked': 'Der Schlüssel wurde widerrufen.',
-  'keys-revoked': 'Alle Schlüssel wurden widerrufen.',
+  'admin-on': N('Das Konto hat jetzt Admin-Rechte.'),
+  'admin-off': N('Die Admin-Rechte wurden entzogen.'),
+  'key-revoked': N('Der Schlüssel wurde widerrufen.'),
+  'keys-revoked': N('Alle Schlüssel wurden widerrufen.'),
 }
 
 export function renderUserPage({ config, admin, user, projects, keys, usage = null, passwordLink, newLink, message, error, nonce }) {
@@ -439,12 +438,12 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
   const shared = projects.filter(p => p.access !== 'owner')
   const action = `${BASE}/users/${user._id}`
   const projectState = p =>
-    p.trashed ? ' <span class="badge warn">Papierkorb</span>' : p.archived ? ' <span class="badge muted">Archiviert</span>' : ''
+    p.trashed ? ` <span class="badge warn">${t('Papierkorb')}</span>` : p.archived ? ` <span class="badge muted">${t('Archiviert')}</span>` : ''
 
   const projectTable = (list, withOwner) =>
     list.length
       ? `<div class="scroll"><table>
-      <thead><tr><th>Projekt</th>${withOwner ? '<th>Besitzer</th><th>Rolle</th>' : ''}<th class="num">Mitglieder</th><th>Zuletzt geändert</th></tr></thead>
+      <thead><tr><th>${t('Projekt')}</th>${withOwner ? `<th>${t('Besitzer')}</th><th>${t('Rolle')}</th>` : ''}<th class="num">${t('Mitglieder')}</th><th>${t('Zuletzt geändert')}</th></tr></thead>
       <tbody>${list
         .map(
           p => `<tr>
@@ -452,7 +451,7 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
         ${
           withOwner
             ? `<td>${p.owner ? `<a href="${BASE}/users/${p.owner._id}">${escapeHtml(displayName(p.owner))}</a>` : '–'}</td>
-        <td>${escapeHtml(ACCESS_LABELS[p.access] || p.access)}</td>`
+        <td>${escapeHtml(ACCESS_LABELS[p.access] ? t(ACCESS_LABELS[p.access]) : p.access)}</td>`
             : ''
         }
         <td class="num">${p.members}</td>
@@ -460,7 +459,7 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
       </tr>`
         )
         .join('')}</tbody></table></div>`
-      : '<p class="muted">Keine.</p>'
+      : `<p class="muted">${t('Keine.')}</p>`
 
   const projectNames = new Map(projects.map(p => [String(p._id ?? p.id), p.name]))
   const keyRows = keys.length
@@ -470,38 +469,38 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
         <td>${escapeHtml(k.name)}</td>
         <td><code>olmcp_${escapeHtml(k.hint)}…</code></td>
         <td>${date(k.createdAt)}</td>
-        <td>${k.lastUsedAt ? date(k.lastUsedAt) : 'nie'}</td>
+        <td>${k.lastUsedAt ? date(k.lastUsedAt) : t('nie')}</td>
         <td>${escapeHtml(describeScope(k))}${
           k.projectIds?.length
-            ? `<div class="small muted">${k.projectIds.map(pid => escapeHtml(projectNames.get(String(pid)) || 'nicht mehr verfügbar')).join(', ')}</div>`
+            ? `<div class="small muted">${k.projectIds.map(pid => escapeHtml(projectNames.get(String(pid)) || t('nicht mehr verfügbar'))).join(', ')}</div>`
             : ''
         }<div class="small muted">${
-          k.expiresAt ? `${isExpired(k) ? '<span class="err-mark">abgelaufen</span>' : 'gültig bis'} ${date(k.expiresAt)}` : 'unbegrenzt'
+          k.expiresAt ? `${isExpired(k) ? `<span class="err-mark">${t('abgelaufen')}</span>` : t('gültig bis')} ${date(k.expiresAt)}` : t('unbegrenzt')
         }</div></td>
         <td>
-          <form method="post" action="${action}/keys/revoke" class="inline" data-confirm="Diesen Schlüssel widerrufen?">
+          <form method="post" action="${action}/keys/revoke" class="inline" data-confirm="${t('Diesen Schlüssel widerrufen?')}">
             <input type="hidden" name="form_token" value="${token}">
             <input type="hidden" name="id" value="${escapeHtml(k._id)}">
-            <button type="submit" class="danger">Widerrufen</button>
+            <button type="submit" class="danger">${t('Widerrufen')}</button>
           </form>
         </td>
       </tr>`
         )
         .join('')
-    : '<tr><td colspan="6" class="muted">Keine Schlüssel.</td></tr>'
+    : `<tr><td colspan="6" class="muted">${t('Keine Schlüssel.')}</td></tr>`
 
   const adminAction = isSelf
-    ? `<div class="action"><p><strong>Admin-Rechte</strong><br><span class="muted">Deine eigenen Admin-Rechte kannst du hier nicht entziehen.</span></p></div>`
+    ? `<div class="action"><p><strong>${t('Admin-Rechte')}</strong><br><span class="muted">${t('Deine eigenen Admin-Rechte kannst du hier nicht entziehen.')}</span></p></div>`
     : `<div class="action">
-        <p><strong>Admin-Rechte</strong><br><span class="muted">${
+        <p><strong>${t('Admin-Rechte')}</strong><br><span class="muted">${
           user.isAdmin
-            ? 'Das Konto ist Admin: Es kann diese Seiten und „Manage Site“ nutzen und alle Projekte öffnen.'
-            : 'Admins können diese Seiten und „Manage Site“ nutzen und alle Projekte öffnen.'
+            ? t('Das Konto ist Admin: Es kann diese Seiten und „Manage Site“ nutzen und alle Projekte öffnen.')
+            : t('Admins können diese Seiten und „Manage Site“ nutzen und alle Projekte öffnen.')
         }</span></p>
-        <form method="post" action="${action}/admin" data-confirm="${user.isAdmin ? 'Admin-Rechte entziehen?' : 'Admin-Rechte geben?'}">
+        <form method="post" action="${action}/admin" data-confirm="${user.isAdmin ? t('Admin-Rechte entziehen?') : t('Admin-Rechte geben?')}">
           <input type="hidden" name="form_token" value="${token}">
           <input type="hidden" name="value" value="${user.isAdmin ? '0' : '1'}">
-          <button type="submit"${user.isAdmin ? ' class="danger"' : ''}>${user.isAdmin ? 'Admin-Rechte entziehen' : 'Zum Admin machen'}</button>
+          <button type="submit"${user.isAdmin ? ' class="danger"' : ''}>${user.isAdmin ? t('Admin-Rechte entziehen') : t('Zum Admin machen')}</button>
         </form>
       </div>`
 
@@ -511,56 +510,55 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
     nonce,
     active: 'users',
     body: `
-  <p><a href="${BASE}/users">← Alle Nutzer</a></p>
-  <h1>${escapeHtml(displayName(user))}${user.isAdmin ? ' <span class="badge admin">Admin</span>' : ''}</h1>
+  <p><a href="${BASE}/users">← ${t('Alle Nutzer')}</a></p>
+  <h1>${escapeHtml(displayName(user))}${user.isAdmin ? ` <span class="badge admin">${t('Admin')}</span>` : ''}</h1>
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
   ${error ? `<div class="notice err">${escapeHtml(error)}</div>` : ''}
   ${
     newLink
       ? `<section class="newlink">
-    <h2>Link zum Passwortsetzen</h2>
-    <div class="copy"><code>${escapeHtml(newLink.url)}</code><button type="button" data-copy="${escapeHtml(newLink.url)}">Kopieren</button></div>
-    <p>Gültig bis ${date(newLink.expiresAt)}, einmal verwendbar. Schick ihn der Person, z. B. per E-Mail.
-    Er wird nur jetzt angezeigt.</p>
+    <h2>${t('Link zum Passwortsetzen')}</h2>
+    <div class="copy"><code>${escapeHtml(newLink.url)}</code><button type="button" data-copy="${escapeHtml(newLink.url)}">${t('Kopieren')}</button></div>
+    <p>${t('Gültig bis {date}, einmal verwendbar. Schick ihn der Person, z. B. per E-Mail. Er wird nur jetzt angezeigt.', { date: date(newLink.expiresAt) })}</p>
   </section>`
       : ''
   }
   <section>
     <dl class="facts">
-      <dt>E-Mail</dt><dd>${escapeHtml(user.email)}</dd>
-      <dt>Status</dt><dd><span class="badge ${st.key}">${escapeHtml(st.label)}</span></dd>
-      <dt>Registriert</dt><dd>${date(user.signUpDate)}</dd>
-      <dt>Letzter Login</dt><dd>${date(user.lastLoggedIn)}${user.lastLoginIp ? ` <span class="muted small">von ${escapeHtml(user.lastLoginIp)}</span>` : ''}</dd>
-      <dt>Zuletzt aktiv</dt><dd>${date(lastSeen(user))}</dd>
-      <dt>Logins</dt><dd>${user.loginCount || 0}</dd>
-      <dt>Offene Links</dt><dd>${passwordLink ? `${passwordLink.count} zum Passwortsetzen, gültig bis ${date(passwordLink.expiresAt)}` : 'keine'}</dd>
-      <dt>Konto-ID</dt><dd><code>${escapeHtml(user._id)}</code></dd>
+      <dt>${t('E-Mail')}</dt><dd>${escapeHtml(user.email)}</dd>
+      <dt>${t('Status')}</dt><dd><span class="badge ${st.key}">${escapeHtml(t(st.label))}</span></dd>
+      <dt>${t('Registriert')}</dt><dd>${date(user.signUpDate)}</dd>
+      <dt>${t('Letzter Login')}</dt><dd>${date(user.lastLoggedIn)}${user.lastLoginIp ? ` <span class="muted small">${t('von {ip}', { ip: escapeHtml(user.lastLoginIp) })}</span>` : ''}</dd>
+      <dt>${t('Zuletzt aktiv')}</dt><dd>${date(lastSeen(user))}</dd>
+      <dt>${t('Logins')}</dt><dd>${user.loginCount || 0}</dd>
+      <dt>${t('Offene Links')}</dt><dd>${passwordLink ? t('{n} zum Passwortsetzen, gültig bis {date}', { n: passwordLink.count, date: date(passwordLink.expiresAt) }) : t('keine')}</dd>
+      <dt>${t('Konto-ID')}</dt><dd><code>${escapeHtml(user._id)}</code></dd>
     </dl>
   </section>
 
   <section>
-    <h2>Aktionen</h2>
+    <h2>${t('Aktionen')}</h2>
     <div class="actions">
       <div class="action">
-        <p><strong>Link zum Passwortsetzen</strong><br><span class="muted">${
+        <p><strong>${t('Link zum Passwortsetzen')}</strong><br><span class="muted">${
           neverLoggedIn(user)
-            ? 'Für eine Einladung, die nicht angekommen oder abgelaufen ist: Der Link öffnet die Aktivierungsseite.'
-            : 'Wenn die Person ihr Passwort vergessen hat: Der Link öffnet die Seite zum Zurücksetzen.'
-        } Overleaf verschickt ihn nicht, du gibst ihn selbst weiter. Gültig 7 Tage.</span></p>
+            ? t('Für eine Einladung, die nicht angekommen oder abgelaufen ist: Der Link öffnet die Aktivierungsseite.')
+            : t('Wenn die Person ihr Passwort vergessen hat: Der Link öffnet die Seite zum Zurücksetzen.')
+        } ${t('Overleaf verschickt ihn nicht, du gibst ihn selbst weiter. Gültig 7 Tage.')}</span></p>
         <form method="post" action="${action}/password-link">
           <input type="hidden" name="form_token" value="${token}">
-          <button type="submit" class="primary">Link erzeugen</button>
+          <button type="submit" class="primary">${t('Link erzeugen')}</button>
         </form>
       </div>
       ${adminAction}
       ${
         keys.length
           ? `<div class="action">
-        <p><strong>Alle MCP-Schlüssel widerrufen</strong><br><span class="muted">KI-Assistenten der Person verlieren sofort den Zugriff.</span></p>
-        <form method="post" action="${action}/keys/revoke" data-confirm="Alle ${keys.length} Schlüssel widerrufen?">
+        <p><strong>${t('Alle MCP-Schlüssel widerrufen')}</strong><br><span class="muted">${t('KI-Assistenten der Person verlieren sofort den Zugriff.')}</span></p>
+        <form method="post" action="${action}/keys/revoke" data-confirm="${escapeHtml(t('Alle {n} Schlüssel widerrufen?', { n: keys.length }))}">
           <input type="hidden" name="form_token" value="${token}">
           <input type="hidden" name="id" value="all">
-          <button type="submit" class="danger">Alle widerrufen</button>
+          <button type="submit" class="danger">${t('Alle widerrufen')}</button>
         </form>
       </div>`
           : ''
@@ -569,33 +567,33 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
   </section>
 
   <section>
-    <h2>Eigene Projekte (${owned.length})</h2>
+    <h2>${t('Eigene Projekte ({n})', { n: owned.length })}</h2>
     ${projectTable(owned, false)}
   </section>
 
   <section>
-    <h2>Geteilte Projekte, in denen das Konto Mitglied ist (${shared.length})</h2>
+    <h2>${t('Geteilte Projekte, in denen das Konto Mitglied ist ({n})', { n: shared.length })}</h2>
     ${projectTable(shared, true)}
   </section>
 
   <section>
-    <h2>MCP-Schlüssel (${keys.length})</h2>
+    <h2>${t('MCP-Schlüssel ({n})', { n: keys.length })}</h2>
     <div class="scroll"><table>
-      <thead><tr><th>Name</th><th>Erkennung</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Rechte</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>${t('Erkennung')}</th><th>${t('Erstellt')}</th><th>${t('Zuletzt benutzt')}</th><th>${t('Rechte')}</th><th></th></tr></thead>
       <tbody>${keyRows}</tbody>
     </table></div>
-    ${String(user.email).toLowerCase() === config.userEmail ? '<p class="muted small">Dazu kommt der Server-Token aus <code>config/overleaf-mcp.env</code>, der mit diesem Konto arbeitet. Er lässt sich nur dort ändern.</p>' : ''}
+    ${String(user.email).toLowerCase() === config.userEmail ? `<p class="muted small">${t('Dazu kommt der Server-Token aus <code>config/overleaf-mcp.env</code>, der mit diesem Konto arbeitet. Er lässt sich nur dort ändern.')}</p>` : ''}
   </section>
   ${
     usage
       ? `<section>
-    <h2>Letzte KI-Aktionen</h2>
+    <h2>${t('Letzte KI-Aktionen')}</h2>
     ${usageTable(usage, config)}
-    <p class="small"><a href="${BASE}/usage?user=${escapeHtml(user._id)}">Alle Aktionen dieses Kontos</a></p>
+    <p class="small"><a href="${BASE}/usage?user=${escapeHtml(user._id)}">${t('Alle Aktionen dieses Kontos')}</a></p>
   </section>`
       : ''
   }
-  <p class="muted small">Projektlinks öffnen das Projekt in Overleaf; als Admin darfst du auch fremde Projekte öffnen.</p>`,
+  <p class="muted small">${t('Projektlinks öffnen das Projekt in Overleaf; als Admin darfst du auch fremde Projekte öffnen.')}</p>`,
   })
 }
 
@@ -610,12 +608,12 @@ export function renderProjectsPage({ config, admin, projects, deletedCount, nonc
   const total = projects.reduce((sum, p) => sum + p.size, 0)
   const stored = projects.reduce((sum, p) => sum + p.storedBytes, 0)
   const tiles = [
-    tile(projects.length, 'Projekte'),
-    tile(projects.filter(p => p.members > 1 || p.linkSharing).length, 'geteilt'),
-    tile(projects.filter(isStale).length, `seit ${STALE_DAYS} Tagen unverändert`),
-    tile(projects.filter(p => p.state === 'trashed').length, 'im Papierkorb'),
-    tile(formatBytes(total), 'aktuelle Größe'),
-    tile(formatBytes(stored), 'mit Verlauf'),
+    tile(projects.length, t('Projekte')),
+    tile(projects.filter(p => p.members > 1 || p.linkSharing).length, t('geteilt')),
+    tile(projects.filter(isStale).length, t('seit {n} Tagen unverändert', { n: STALE_DAYS })),
+    tile(projects.filter(p => p.state === 'trashed').length, t('im Papierkorb')),
+    tile(formatBytes(total), t('aktuelle Größe')),
+    tile(formatBytes(stored), t('mit Verlauf')),
   ].join('')
 
   const body = projects.length
@@ -625,63 +623,61 @@ export function renderProjectsPage({ config, admin, projects, deletedCount, nonc
           const tags = [p.state, isStale(p) && 'stale', (p.members > 1 || p.linkSharing) && 'shared'].filter(Boolean).join(' ')
           return `<tr data-filter="${escapeHtml(`${p.name} ${p.owner?.email || ''} ${fullName(p.owner)}`.toLowerCase())}" data-tags="${tags}">
         <td data-sort="${escapeHtml(p.name.toLowerCase())}"><div class="name"><a href="/project/${p.id}">${escapeHtml(p.name)}</a></div>
-          <div class="small">angelegt ${date(p.created)}</div></td>
+          <div class="small">${t('angelegt {date}', { date: date(p.created) })}</div></td>
         <td data-sort="${escapeHtml((p.owner?.email || '').toLowerCase())}">${
           p.owner ? `<a href="${BASE}/users/${p.ownerId}">${escapeHtml(displayName(p.owner))}</a><div class="email">${escapeHtml(p.owner.email)}</div>` : '–'
         }</td>
-        <td data-sort="${p.state}"><span class="badge ${state.cls}">${state.label}</span></td>
-        <td class="num" data-sort="${p.members}">${p.members}${p.linkSharing ? '<div class="small">+ Link</div>' : ''}</td>
-        <td class="num" data-sort="${p.docs + p.files}">${p.docs + p.files}<div class="small">${p.docs} Text, ${p.files} Datei${p.files === 1 ? '' : 'en'}</div></td>
+        <td data-sort="${p.state}"><span class="badge ${state.cls}">${t(state.label)}</span></td>
+        <td class="num" data-sort="${p.members}">${p.members}${p.linkSharing ? `<div class="small">${t('+ Link')}</div>` : ''}</td>
+        <td class="num" data-sort="${p.docs + p.files}">${p.docs + p.files}<div class="small">${t(p.files === 1 ? '{docs} Text, {files} Datei' : '{docs} Text, {files} Dateien', { docs: p.docs, files: p.files })}</div></td>
         <td class="num" data-sort="${p.size}">${formatBytes(p.size)}</td>
         <td class="num" data-sort="${p.storedBytes}">${formatBytes(p.storedBytes)}</td>
-        <td data-sort="${sortValue(p.lastUpdated)}">${date(p.lastUpdated)}${p.lastUpdatedBy ? `<div class="small">von ${escapeHtml(displayName(p.lastUpdatedBy))}</div>` : ''}</td>
+        <td data-sort="${sortValue(p.lastUpdated)}">${date(p.lastUpdated)}${p.lastUpdatedBy ? `<div class="small">${t('von {name}', { name: escapeHtml(displayName(p.lastUpdatedBy)) })}</div>` : ''}</td>
         <td data-sort="${sortValue(p.lastOpened)}">${date(p.lastOpened)}</td>
       </tr>`
         })
         .join('')
-    : '<tr><td colspan="9" class="muted">Keine Projekte.</td></tr>'
+    : `<tr><td colspan="9" class="muted">${t('Keine Projekte.')}</td></tr>`
 
   return layout({
-    title: 'Alle Projekte',
+    title: t('Alle Projekte'),
     admin,
     nonce,
     active: 'projects',
     body: `
-  <h1>Alle Projekte</h1>
+  <h1>${t('Alle Projekte')}</h1>
   <div class="tiles">${tiles}</div>
   <section>
     <div class="tools">
-      <input type="search" id="filter" placeholder="Projekt, Besitzer oder E-Mail suchen" aria-label="Projekt, Besitzer oder E-Mail suchen">
-      <select id="show" aria-label="Anzeigen">
-        <option value="all">Alle</option>
-        <option value="active">Aktiv</option>
-        <option value="shared">Geteilt</option>
-        <option value="stale">Seit ${STALE_DAYS} Tagen unverändert</option>
-        <option value="archived">Archiviert</option>
-        <option value="trashed">Im Papierkorb</option>
+      <input type="search" id="filter" placeholder="${t('Projekt, Besitzer oder E-Mail suchen')}" aria-label="${t('Projekt, Besitzer oder E-Mail suchen')}">
+      <select id="show" aria-label="${t('Anzeigen')}">
+        <option value="all">${t('Alle')}</option>
+        <option value="active">${t('Aktiv')}</option>
+        <option value="shared">${t('Geteilt')}</option>
+        <option value="stale">${t('Seit {n} Tagen unverändert', { n: STALE_DAYS })}</option>
+        <option value="archived">${t('Archiviert')}</option>
+        <option value="trashed">${t('Im Papierkorb')}</option>
       </select>
-      <a class="button" href="${BASE}/projects.csv">CSV herunterladen</a>
+      <a class="button" href="${BASE}/projects.csv">${t('CSV herunterladen')}</a>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
     <div class="scroll">
     <table data-sortable data-filter-input="filter" data-show-select="show" data-count="count">
       <thead><tr>
-        <th><button type="button">Projekt</button></th>
-        <th><button type="button">Besitzer</button></th>
-        <th><button type="button">Status</button></th>
-        <th class="num"><button type="button">Mitglieder</button></th>
-        <th class="num"><button type="button">Dateien</button></th>
-        <th class="num"><button type="button">Größe</button></th>
-        <th class="num"><button type="button">Mit Verlauf</button></th>
-        <th aria-sort="descending"><button type="button">Zuletzt geändert</button></th>
-        <th><button type="button">Zuletzt geöffnet</button></th>
+        <th><button type="button">${t('Projekt')}</button></th>
+        <th><button type="button">${t('Besitzer')}</button></th>
+        <th><button type="button">${t('Status')}</button></th>
+        <th class="num"><button type="button">${t('Mitglieder')}</button></th>
+        <th class="num"><button type="button">${t('Dateien')}</button></th>
+        <th class="num"><button type="button">${t('Größe')}</button></th>
+        <th class="num"><button type="button">${t('Mit Verlauf')}</button></th>
+        <th aria-sort="descending"><button type="button">${t('Zuletzt geändert')}</button></th>
+        <th><button type="button">${t('Zuletzt geöffnet')}</button></th>
       </tr></thead>
       <tbody>${body}</tbody>
     </table>
     </div>
-    <p class="muted small">„Größe“: aktuelle Texte und Dateien. „Mit Verlauf“: alles, was Overleaf für den Versionsverlauf
-    aufbewahrt, ältere Fassungen von Dateien eingeschlossen. „Status“ bezieht sich auf den Besitzer: Papierkorb und
-    Archiv gelten in Overleaf pro Person. Gelöschte Projekte, die Overleaf noch aufbewahrt: ${deletedCount}.</p>
+    <p class="muted small">${t('„Größe“: aktuelle Texte und Dateien. „Mit Verlauf“: alles, was Overleaf für den Versionsverlauf aufbewahrt, ältere Fassungen von Dateien eingeschlossen. „Status“ bezieht sich auf den Besitzer: Papierkorb und Archiv gelten in Overleaf pro Person. Gelöschte Projekte, die Overleaf noch aufbewahrt: {n}.', { n: deletedCount })}</p>
   </section>`,
   })
 }
@@ -689,15 +685,15 @@ export function renderProjectsPage({ config, admin, projects, deletedCount, nonc
 export function renderProjectsCsv(projects) {
   const iso = d => (d ? new Date(d).toISOString() : '')
   return toCsv([
-    ['Projekt', 'Projekt-ID', 'Besitzer', 'Besitzer-E-Mail', 'Status', 'Mitglieder', 'Link-Freigabe', 'Texte', 'Dateien', 'Größe (Bytes)', 'Mit Verlauf (Bytes)', 'Angelegt', 'Zuletzt geändert', 'Zuletzt geändert von', 'Zuletzt geöffnet'],
+    ['Projekt', 'Projekt-ID', 'Besitzer', 'Besitzer-E-Mail', 'Status', 'Mitglieder', 'Link-Freigabe', 'Texte', 'Dateien', 'Größe (Bytes)', 'Mit Verlauf (Bytes)', 'Angelegt', 'Zuletzt geändert', 'Zuletzt geändert von', 'Zuletzt geöffnet'].map(h => t(h)),
     ...projects.map(p => [
       p.name,
       p.id,
       fullName(p.owner),
       p.owner?.email || '',
-      PROJECT_STATES[p.state].label,
+      t(PROJECT_STATES[p.state].label),
       p.members,
-      p.linkSharing ? 'ja' : 'nein',
+      p.linkSharing ? t('ja') : t('nein'),
       p.docs,
       p.files,
       p.size,
@@ -720,33 +716,31 @@ export function renderUsagePage({ config, admin, entries, summary, users, tools,
     .map(u => `<option value="${escapeHtml(u._id)}"${String(u._id) === filters.user ? ' selected' : ''}>${escapeHtml(u.email)}</option>`)
     .join('')
   const toolOptions = tools
-    .map(t => `<option value="${escapeHtml(t)}"${t === filters.tool ? ' selected' : ''}>${escapeHtml(toolLabel(t))}</option>`)
+    .map(tool => `<option value="${escapeHtml(tool)}"${tool === filters.tool ? ' selected' : ''}>${escapeHtml(toolLabel(tool))}</option>`)
     .join('')
   return layout({
-    title: 'KI-Nutzung',
+    title: t('KI-Nutzung'),
     admin,
     nonce,
     active: 'usage',
-    body: `<h1>KI-Nutzung</h1>
+    body: `<h1>${t('KI-Nutzung')}</h1>
   <div class="tiles">
-    ${tile(summary.calls24h, 'Aufrufe in 24 Stunden')}
-    ${tile(summary.calls7d, 'Aufrufe in 7 Tagen')}
-    ${tile(summary.errors7d, 'davon Fehler')}
-    ${tile(summary.users7d, 'Konten in 7 Tagen')}
-    ${tile(summary.keys7d, 'Schlüssel in 7 Tagen')}
+    ${tile(summary.calls24h, t('Aufrufe in 24 Stunden'))}
+    ${tile(summary.calls7d, t('Aufrufe in 7 Tagen'))}
+    ${tile(summary.errors7d, t('davon Fehler'))}
+    ${tile(summary.users7d, t('Konten in 7 Tagen'))}
+    ${tile(summary.keys7d, t('Schlüssel in 7 Tagen'))}
   </div>
   <section>
     <form method="get" action="${BASE}/usage" class="filters">
-      <select name="user" aria-label="Konto"><option value="">Alle Konten</option>${userOptions}</select>
-      <select name="tool" aria-label="Aktion"><option value="">Alle Aktionen</option>${toolOptions}</select>
-      <label><input type="checkbox" name="errors" value="1"${filters.errors ? ' checked' : ''}> nur Fehler</label>
-      <button type="submit">Anzeigen</button>
-      <span class="count">${entries.length === 500 ? 'die neuesten 500' : `${entries.length} Einträge`}</span>
+      <select name="user" aria-label="${t('Konto')}"><option value="">${t('Alle Konten')}</option>${userOptions}</select>
+      <select name="tool" aria-label="${t('Aktion')}"><option value="">${t('Alle Aktionen')}</option>${toolOptions}</select>
+      <label><input type="checkbox" name="errors" value="1"${filters.errors ? ' checked' : ''}> ${t('nur Fehler')}</label>
+      <button type="submit">${t('Anzeigen')}</button>
+      <span class="count">${entries.length === 500 ? t('die neuesten 500') : t('{n} Einträge', { n: entries.length })}</span>
     </form>
     ${usageTable(entries, config, { showUser: true, users })}
-    <p class="small muted">Jeder Aufruf eines Werkzeugs über MCP, mit Konto, Schlüssel, Aktion, Projekt und Dateiname.
-    Inhalte von Dateien, Änderungen und Chat-Nachrichten werden nicht gespeichert. Einträge werden nach ${days} Tagen
-    gelöscht (<code>USAGE_LOG_DAYS</code>). Jede Person sieht ihre eigenen Einträge auf <code>/mcp/keys</code>.</p>
+    <p class="small muted">${t('Jeder Aufruf eines Werkzeugs über MCP, mit Konto, Schlüssel, Aktion, Projekt und Dateiname. Inhalte von Dateien, Änderungen und Chat-Nachrichten werden nicht gespeichert. Einträge werden nach {days} Tagen gelöscht (<code>USAGE_LOG_DAYS</code>). Jede Person sieht ihre eigenen Einträge auf <code>/mcp/keys</code>.', { days })}</p>
   </section>`,
   })
 }
@@ -771,7 +765,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
         return res.status(401).send('Not logged in to Overleaf')
       }
       if (!user.isAdmin) {
-        return res.status(403).set('Cache-Control', 'no-store').send('Nur für Overleaf-Admins.')
+        return res.status(403).set('Cache-Control', 'no-store').send(t('Nur für Overleaf-Admins.'))
       }
       req.admin = user
       next()
@@ -782,7 +776,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
 
   function checkForm(req, res) {
     if (!sameOrigin(req, config) || !formTokenValid(config, req.admin._id, req.body?.form_token)) {
-      res.status(403).send('Formular abgelaufen oder von einer anderen Seite gesendet. Lade die Seite neu.')
+      res.status(403).send(t('Formular abgelaufen oder von einer anderen Seite gesendet. Lade die Seite neu.'))
       return false
     }
     return true
@@ -814,7 +808,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
 
   async function showUser(req, res, extra = {}) {
     const user = await overleaf.getUserDetails(req.params.id)
-    if (!user) return res.status(404).send('Konto nicht gefunden.')
+    if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     const id = user._id.toString()
     const [projects, keys, links, usage] = await Promise.all([
       overleaf.listProjectsOfUser(user._id),
@@ -838,15 +832,15 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
   }
 
   router.get('/users/:id', async (req, res) => {
-    await showUser(req, res, { message: DONE_MESSAGES[req.query.done] })
+    await showUser(req, res, { message: DONE_MESSAGES[req.query.done] && t(DONE_MESSAGES[req.query.done]) })
   })
 
   router.post('/users/:id/admin', async (req, res) => {
     if (!checkForm(req, res)) return
     const user = await overleaf.getUserDetails(req.params.id)
-    if (!user) return res.status(404).send('Konto nicht gefunden.')
+    if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     if (String(user._id) === String(req.admin._id)) {
-      return showUser(req, res, { error: 'Deine eigenen Admin-Rechte kannst du nicht entziehen.', status: 400 })
+      return showUser(req, res, { error: t('Deine eigenen Admin-Rechte kannst du nicht entziehen.'), status: 400 })
     }
     const value = req.body.value === '1'
     await overleaf.setAdmin(user._id, value)
@@ -857,13 +851,13 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
   router.post('/users/:id/keys/revoke', async (req, res) => {
     if (!checkForm(req, res)) return
     const user = await overleaf.getUserDetails(req.params.id)
-    if (!user) return res.status(404).send('Konto nicht gefunden.')
+    if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     if (req.body.id === 'all') {
       const count = await keyStore.revokeAll(user._id)
       console.log(`Admin ${req.admin.email} revoked all ${count} keys of ${user.email}`)
       return res.redirect(303, `${BASE}/users/${user._id}?done=keys-revoked`)
     }
-    if (!ObjectId.isValid(String(req.body.id))) return res.status(400).send('Ungültiger Schlüssel.')
+    if (!ObjectId.isValid(String(req.body.id))) return res.status(400).send(t('Ungültiger Schlüssel.'))
     await keyStore.revoke(user._id, req.body.id)
     console.log(`Admin ${req.admin.email} revoked key ${req.body.id} of ${user.email}`)
     res.redirect(303, `${BASE}/users/${user._id}?done=key-revoked`)
@@ -872,7 +866,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
   router.post('/users/:id/password-link', async (req, res) => {
     if (!checkForm(req, res)) return
     const user = await overleaf.getUserDetails(req.params.id)
-    if (!user) return res.status(404).send('Konto nicht gefunden.')
+    if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     const newLink = await overleaf.createPasswordLink(user, baseUrl(req, config))
     console.log(`Admin ${req.admin.email} created a password link for ${user.email}`)
     await showUser(req, res, { newLink })
@@ -891,11 +885,11 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
     const nonce = randomBytes(16).toString('base64')
     if (!usageLog?.enabled) {
       const html = layout({
-        title: 'KI-Nutzung',
+        title: t('KI-Nutzung'),
         admin: req.admin,
         nonce,
         active: 'usage',
-        body: '<h1>KI-Nutzung</h1><section><p>Das Protokoll ist abgeschaltet (<code>USAGE_LOG_DAYS=0</code>).</p></section>',
+        body: `<h1>${t('KI-Nutzung')}</h1><section><p>${t('Das Protokoll ist abgeschaltet (<code>USAGE_LOG_DAYS=0</code>).')}</p></section>`,
       })
       return sendPage(res, html, nonce)
     }

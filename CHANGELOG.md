@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- The web pages (`/mcp/keys` and the admin pages) are now in English and
+  German. Each visitor gets their browser's language, English for any other;
+  `UI_LANGUAGE=de` or `UI_LANGUAGE=en` sets one for everybody.
+- Dates and numbers follow the page language.
+
 ## 1.0.0
 
 First public release. Tested with Overleaf Community Edition 6.3.4.
