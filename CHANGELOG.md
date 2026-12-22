@@ -28,7 +28,7 @@
 
 ## 1.0.0
 
-First public release. Tested with Overleaf Community Edition 6.3.4.
+First public release. Tested with Overleaf Community Edition 6.3.4 and 6.4.0.
 
 - MCP server with 28 tools: read, search, edit and write files, upload and
   delete, create, copy, rename and trash projects, compile with parsed errors,

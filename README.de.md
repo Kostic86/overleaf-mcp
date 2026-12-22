@@ -17,7 +17,7 @@ Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
 bei einer Person, die mitschreibt. Umgekehrt liest der Server immer den
 aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
 
-Getestet mit Overleaf CE 6.3.4 (Toolkit-Version 6.3.4). Die Webseiten gibt es
+Getestet mit Overleaf CE 6.3.4 und 6.4.0 (Overleaf Toolkit). Die Webseiten gibt es
 auf Deutsch und Englisch: Jede Person sieht die Sprache ihres Browsers (bei
 anderen Sprachen Englisch). `UI_LANGUAGE=de` in `config/overleaf-mcp.env` legt
 Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.

@@ -23,7 +23,7 @@ Community Edition lacks. Overleaf itself stays the official, unmodified image.
   admin rights, revoking keys), a log of all MCP calls, a status page with a
   self-check, and daily backups.
 
-Tested with Overleaf CE 6.3.4 (Toolkit 6.3.4). The web pages are in English
+Tested with Overleaf CE 6.3.4 and 6.4.0 (Overleaf Toolkit). The web pages are in English
 and German: each visitor gets their browser's language (English for any other),
 or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 
