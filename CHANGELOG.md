@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - New tool `create_upload_link`: a link, valid for 15 minutes, that takes one
   binary file by `PUT` (`curl --upload-file`). Images no longer have to pass
