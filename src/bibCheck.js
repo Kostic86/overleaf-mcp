@@ -4,6 +4,7 @@
 
 import { groupEnd, isLatexPath, lineIndex, maskLatex } from './latexText.js'
 
+const MAX_EMBEDDED = 20
 const NOT_ENTRIES = new Set(['comment', 'string', 'preamble'])
 
 // ---------------------------------------------------------------------
@@ -202,8 +203,8 @@ export function scanLatex(text) {
 
   // \begin{filecontents}{refs.bib}: a .bib file inside the document
   const embedded = []
-  const embeddedRe = /\\begin\s*\{(filecontents\*?)\}\s*(?:\[[^\]]*\])?\s*\{([^}]+\.bib)\}/g
-  while ((m = embeddedRe.exec(text))) {
+  const embeddedRe = /\\begin\s*\{(filecontents\*?)\}\s*(?:\[[^\]]{0,500}\])?\s*\{([^}]+\.bib)\}/g
+  while (embedded.length < MAX_EMBEDDED && (m = embeddedRe.exec(text))) {
     // Commented out?
     if (masked[m.index] !== '\\') continue
     const end = text.indexOf(`\\end{${m[1]}}`, embeddedRe.lastIndex)
@@ -220,7 +221,7 @@ export function scanLatex(text) {
     bibitems,
     embedded,
     citesAll,
-    biblatex: /\\addbibresource|\\(usepackage|RequirePackage)\s*(\[[^\]]*\])?\s*\{[^}]*\bbiblatex\b/.test(masked),
+    biblatex: /\\addbibresource|\\(usepackage|RequirePackage)\s*(\[[^\]]{0,500}\])?\s*\{[^}]{0,500}\bbiblatex\b/.test(masked),
   }
 }
 
@@ -234,7 +235,7 @@ function skipOptional(text, pos) {
   for (;;) {
     pos = skipSpace(text, pos)
     if (text[pos] !== '[' && text[pos] !== '(') return pos
-    const end = groupEnd(text, pos, text[pos], text[pos] === '[' ? ']' : ')')
+    const end = groupEnd(text, pos)
     if (end === -1) return pos
     pos = end
   }
@@ -390,7 +391,7 @@ export function checkBibliography(files, { mainPath = null } = {}) {
       usedAt: at.slice(0, MAX_USES),
       uses: at.length > MAX_USES ? at.length : undefined,
       hint: elsewhere ? `the entry is in ${elsewhere.path}, which no document loads` : undefined,
-      similar: elsewhere ? undefined : similarKeys(key, known),
+      similar: elsewhere || undefinedCitations.length >= 100 ? undefined : similarKeys(key, known),
     })
   }
 

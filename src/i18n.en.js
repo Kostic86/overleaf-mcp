@@ -372,4 +372,5 @@ export const EN = {
   "Dieser Zotero-Schlüssel darf keine Bibliothek lesen. Erstelle einen mit „Allow library access“.": "This Zotero key may not read any library. Create one with “Allow library access”.",
   "Zotero kennt diesen Schlüssel nicht.": "Zotero does not know this key.",
   "Zotero ist gerade nicht erreichbar. Versuch es später noch einmal.": "Zotero cannot be reached right now. Try again later.",
+  "LaTeX geprüft": "Checked the LaTeX",
 }

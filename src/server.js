@@ -12,6 +12,7 @@ import { OverleafError } from './overleaf.js'
 import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { registerReferenceTools } from './referenceTools.js'
+import { registerLintTools } from './lintTools.js'
 import { ZoteroStore } from './zotero.js'
 import { registerZoteroTools } from './zoteroTools.js'
 import { RateLimiter } from './rateLimit.js'
@@ -76,6 +77,7 @@ function createServer(user, key) {
   registerTools(server, scoped, config, compiles)
   registerMoreTools(server, scoped)
   registerReferenceTools(server, scoped)
+  registerLintTools(server, scoped)
   if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }

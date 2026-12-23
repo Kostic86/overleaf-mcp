@@ -37,7 +37,13 @@ export function maskLatex(text) {
       const endTag = `\\end{${m[1]}}`
       const end = text.indexOf(endTag, beginRe.lastIndex)
       const stop = end === -1 ? text.length : end
-      blank(beginRe.lastIndex, stop)
+      // Options are code: \begin{lstlisting}[label=lst:a]
+      let from = beginRe.lastIndex
+      if (text[from] === '[') {
+        const close = groupEnd(text, from)
+        if (close !== -1 && close <= stop) from = close
+      }
+      blank(from, stop)
       i = end === -1 ? stop : stop + endTag.length
     } else if ((m = verbRe.exec(text))) {
       const from = verbRe.lastIndex
@@ -97,27 +103,42 @@ export function lineIndex(text) {
   }
 }
 
-/** End (after the closing character) of the group that opens at pos, or -1. */
-export function groupEnd(text, pos, open = '{', close = '}') {
-  let depth = 0
-  for (let i = pos; i < text.length; i++) {
-    if (text[i] === '\\') {
-      i++
-      continue
+// Matching brackets of the last few texts; found in one pass, so that broken
+// input with thousands of open brackets does not take quadratic time
+const matched = []
+
+function bracketEnds(text) {
+  const hit = matched.find(m => m.text === text)
+  if (hit) return hit.ends
+  const ends = new Int32Array(text.length).fill(-1)
+  const braces = []
+  // [ and ( only match within the same brace group: [a{]}b]
+  const others = { '[': [], '(': [] }
+  const opening = { ']': '[', ')': '(' }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') i++
+    else if (ch === '{') braces.push(i)
+    else if (ch === '}') {
+      if (!braces.length) continue
+      const start = braces.pop()
+      ends[start] = i + 1
+      for (const stack of Object.values(others)) while (stack.length && stack.at(-1) > start) stack.pop()
+    } else if (ch === '[' || ch === '(') others[ch].push(i)
+    else if (ch === ']' || ch === ')') {
+      const stack = others[opening[ch]]
+      const inside = braces.length ? braces.at(-1) : -1
+      if (stack.length && stack.at(-1) > inside) ends[stack.pop()] = i + 1
     }
-    if (open !== '{') {
-      // Braces hide the closing character: [a{]}b]
-      if (text[i] === '{') {
-        const end = groupEnd(text, i)
-        if (end === -1) return -1
-        i = end - 1
-        continue
-      }
-    }
-    if (text[i] === open) depth++
-    else if (text[i] === close && --depth === 0) return i + 1
   }
-  return -1
+  matched.unshift({ text, ends })
+  matched.length = Math.min(matched.length, 4)
+  return ends
+}
+
+/** End (after the closing character) of the group that opens at pos, or -1. */
+export function groupEnd(text, pos) {
+  return pos < text.length ? bracketEnds(text)[pos] : -1
 }
 
 /** Extensions of documents that contain LaTeX body text. */

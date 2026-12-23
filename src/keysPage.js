@@ -127,6 +127,7 @@ const TOOL_LABELS = {
   complete_references: N('Literatur ergänzt'),
   list_zotero_libraries: N('Zotero-Bibliotheken aufgelistet'),
   search_zotero: N('Zotero durchsucht'),
+  lint_latex: N('LaTeX geprüft'),
   import_from_zotero: N('Aus Zotero übernommen'),
 }
 
