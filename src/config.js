@@ -65,6 +65,10 @@ export function loadConfig() {
     // limit. Stops assistants that are stuck in a loop.
     callsPerMinute: perMinute('RATE_LIMIT', 60),
     compilesPerMinute: perMinute('COMPILE_LIMIT', 10),
+    // Zotero: people store their own Zotero key on /mcp/keys and assistants
+    // can take references from their libraries
+    zotero: process.env.ZOTERO !== 'false',
+    zoteroUrl: trimSlash(process.env.ZOTERO_API_URL || 'https://api.zotero.org'),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

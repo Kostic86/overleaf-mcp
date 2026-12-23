@@ -10,6 +10,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
 import { sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
+import { ZoteroClient, ZoteroError } from './zotero.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
 const PAGE_PATH = '/mcp/keys'
@@ -124,6 +125,9 @@ const TOOL_LABELS = {
   add_reference: N('Literatur eingetragen'),
   check_bibliography: N('Literatur geprüft'),
   complete_references: N('Literatur ergänzt'),
+  list_zotero_libraries: N('Zotero-Bibliotheken aufgelistet'),
+  search_zotero: N('Zotero durchsucht'),
+  import_from_zotero: N('Aus Zotero übernommen'),
 }
 
 export function toolLabel(tool) {
@@ -135,7 +139,7 @@ export function argsText(args = {}) {
   const parts = []
   if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
   else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || t('jetzt')}`)
-  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query']) {
+  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query', 'library', 'collection']) {
     if (args[key]) parts.push(args[key])
   }
   if (args.version && !args.from_version) parts.push(`v${args.version}`)
@@ -178,7 +182,41 @@ function scopeCell(key, projectNames) {
   }`
 }
 
-function renderPage({ req, config, user, keys, projects = [], usage = [], usageDays = 0, serverToken, newKey, message, error, nonce }) {
+// Zotero's page for new keys, filled in: read the library and the groups
+const ZOTERO_NEW_KEY = 'https://www.zotero.org/settings/keys/new?name=Overleaf&library_access=1&notes_access=0&write_access=0&all_groups=read'
+
+/** The Zotero section: connect, or what is connected. */
+export function zoteroSection({ account, token, config }) {
+  const intro = `<p>${t('Verbinde dein Zotero, damit Assistenten Literatur daraus suchen und in die <code>.bib</code>-Datei eines Projekts übernehmen können. An deiner Zotero-Bibliothek ändert der Server nichts.')}</p>`
+  const form = `<ol>
+      <li>${t('Öffne <a href="{url}" target="_blank" rel="noopener">zotero.org → neuer Schlüssel</a>. Die Rechte sind schon passend ausgewählt: nur lesen, eigene Bibliothek und Gruppen.', { url: escapeHtml(ZOTERO_NEW_KEY) })}</li>
+      <li>${t('Klicke dort auf <strong>Save Key</strong> und kopiere den Schlüssel.')}</li>
+      <li>${t('Füge ihn hier ein:')}
+        <form method="post" action="${PAGE_PATH}/zotero" class="create">
+          <input type="hidden" name="form_token" value="${token}">
+          <div class="row">
+            <input type="password" name="zotero_key" maxlength="100" autocomplete="off" aria-label="${t('Zotero-Schlüssel')}" required>
+            <button type="submit" class="primary">${t('Verbinden')}</button>
+          </div>
+        </form></li>
+    </ol>`
+  const stored = `<p class="muted">${t('Der Schlüssel wird verschlüsselt gespeichert. Alle deine Overleaf-Schlüssel oben können Zotero damit lesen, auch die für ausgewählte Projekte.')}</p>`
+  if (!account) return `<section id="zotero"><h2>Zotero</h2>${intro}${form}${stored}</section>`
+  if (!account.apiKey) {
+    return `<section id="zotero"><h2>Zotero</h2><p class="warn">${t('Der gespeicherte Zotero-Schlüssel ist nicht mehr lesbar, weil der Server-Token geändert wurde. Bitte verbinde Zotero neu.')}</p>${form}</section>`
+  }
+  return `<section id="zotero"><h2>Zotero</h2>
+    <p>${t('Verbunden mit dem Zotero-Konto <strong>{name}</strong> seit {date}.', { name: escapeHtml(account.username || account.zoteroUserId), date: escapeHtml(formatDate(account.connectedAt, config)) })}</p>
+    ${account.canWrite ? `<p class="muted">${t('Dieser Zotero-Schlüssel darf auch schreiben. Der Server nutzt das nicht; sicherer ist ein Schlüssel, der nur lesen darf.')}</p>` : ''}
+    ${stored}
+    <form method="post" action="${PAGE_PATH}/zotero/disconnect">
+      <input type="hidden" name="form_token" value="${token}">
+      <button type="submit" class="danger">${t('Zotero trennen')}</button>
+    </form>
+  </section>`
+}
+
+function renderPage({ zotero, req, config, user, keys, projects = [], usage = [], usageDays = 0, serverToken, newKey, message, error, nonce }) {
   const base = baseUrl(req, config)
   const token = formToken(config, user._id)
   const keyOrPlaceholder = newKey || t('DEIN-SCHLÜSSEL')
@@ -289,12 +327,12 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
   code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: #eef0f2; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
   .copy { display: flex; gap: 8px; align-items: stretch; margin: 6px 0; }
   .copy code { flex: 1; padding: 8px 10px; display: block; }
-  button, input[type=text] { font: inherit; }
+  button, input[type=text], input[type=password] { font: inherit; }
   button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 12px; }
   button.primary { background: var(--green); border-color: var(--green); color: #fff; padding: 8px 16px; }
   button.primary:hover { background: var(--green-dark); }
   button.danger { color: var(--red); border-color: #f1b0aa; }
-  input[type=text] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: min(100%, 360px); }
+  input[type=text], input[type=password] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: min(100%, 360px); }
   form.create .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -403,6 +441,8 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
     ${serverToken ? `<p class="muted">${t('Der <strong>Server-Token</strong> gehört zur Installation und arbeitet mit deinem Konto. Er steht in <code>config/overleaf-mcp.env</code> (<code>MCP_TOKEN</code>) und lässt sich nur dort ändern; danach <code>bin/docker-compose up -d --force-recreate overleaf-mcp</code> im Toolkit-Ordner. Für den Alltag sind persönliche Schlüssel besser, weil du sie hier einzeln widerrufen kannst. „Zuletzt benutzt“ zählt erst seit dem letzten Neustart des Servers.')}</p>` : ''}
   </section>
 
+  ${zotero ? zoteroSection({ account: zotero.account, token, config }) : ''}
+
   <section>
     <h2>${t('Was deine Assistenten getan haben')}</h2>
     ${
@@ -490,7 +530,7 @@ export async function keyOptions(body, scopedOverleaf) {
   return { readOnly, projectIds, expiresInDays }
 }
 
-export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }) {
+export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo, zotero = null }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
@@ -512,10 +552,11 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
   async function show(req, res, extra = {}) {
     const nonce = randomBytes(16).toString('base64')
     const userId = req.overleafUser._id
-    const [keys, projects, usage] = await Promise.all([
+    const [keys, projects, usage, zoteroAccount] = await Promise.all([
       keyStore.list(userId),
       overleaf.forUser(userId).listProjects(),
       usageLog?.enabled ? usageLog.list({ userId, limit: 50 }) : [],
+      zotero?.get(userId),
     ])
     const serverToken = serverTokenInfo?.(userId) || null
     const html = renderPage({
@@ -527,6 +568,7 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
       usage,
       usageDays: usageLog?.enabled ? usageLog.days : 0,
       serverToken,
+      zotero: zotero && { account: zoteroAccount },
       nonce,
       ...extra,
     })
@@ -542,7 +584,10 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
   }
 
   router.get('/', async (req, res) => {
-    const message = req.query.revoked === '1' ? t('Schlüssel widerrufen.') : undefined
+    const message =
+      req.query.revoked === '1'
+        ? t('Schlüssel widerrufen.')
+        : { connected: t('Zotero ist verbunden.'), disconnected: t('Zotero ist getrennt, der Zotero-Schlüssel ist hier gelöscht. Auf zotero.org gilt er weiter, bis du ihn dort löschst.') }[req.query.zotero]
     await show(req, res, { message })
   })
 
@@ -563,6 +608,34 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
     await keyStore.revoke(req.overleafUser._id, req.body.id)
     res.redirect(303, `${PAGE_PATH}?revoked=1`)
   })
+
+  if (zotero) {
+    router.post('/zotero', async (req, res) => {
+      if (!checkForm(req, res)) return
+      const apiKey = String(req.body.zotero_key || '').trim()
+      const refuse = error => show(req, res, { error, status: 400 })
+      if (!/^[A-Za-z0-9]{8,100}$/.test(apiKey)) return refuse(t('Das sieht nicht nach einem Zotero-Schlüssel aus.'))
+      try {
+        const account = await new ZoteroClient({ apiKey, baseUrl: config.zoteroUrl }).whoAmI()
+        if (!account.canRead) return refuse(t('Dieser Zotero-Schlüssel darf keine Bibliothek lesen. Erstelle einen mit „Allow library access“.'))
+        await zotero.save(req.overleafUser._id, apiKey, account)
+      } catch (err) {
+        if (!(err instanceof ZoteroError)) throw err
+        return refuse(
+          ['forbidden', 'not-found'].includes(err.code)
+            ? t('Zotero kennt diesen Schlüssel nicht.')
+            : t('Zotero ist gerade nicht erreichbar. Versuch es später noch einmal.')
+        )
+      }
+      res.redirect(303, `${PAGE_PATH}?zotero=connected`)
+    })
+
+    router.post('/zotero/disconnect', async (req, res) => {
+      if (!checkForm(req, res)) return
+      await zotero.remove(req.overleafUser._id)
+      res.redirect(303, `${PAGE_PATH}?zotero=disconnected`)
+    })
+  }
 
   return router
 }

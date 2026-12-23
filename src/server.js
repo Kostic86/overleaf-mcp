@@ -12,6 +12,8 @@ import { OverleafError } from './overleaf.js'
 import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { registerReferenceTools } from './referenceTools.js'
+import { ZoteroStore } from './zotero.js'
+import { registerZoteroTools } from './zoteroTools.js'
 import { RateLimiter } from './rateLimit.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
@@ -29,6 +31,7 @@ const keyStore = new KeyStore(overleaf.db)
 await keyStore.init()
 const usageLog = new UsageLog(overleaf.db, { days: config.usageLogDays })
 await usageLog.init()
+const zotero = config.zotero ? new ZoteroStore(overleaf.db, config.token) : null
 const limiter = new RateLimiter({
   callsPerMinute: config.callsPerMinute,
   compilesPerMinute: config.compilesPerMinute,
@@ -73,6 +76,7 @@ function createServer(user, key) {
   registerTools(server, scoped, config, compiles)
   registerMoreTools(server, scoped)
   registerReferenceTools(server, scoped)
+  if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }
 
@@ -236,7 +240,7 @@ app.put(
 
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
-  app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo }))
+  app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo, zotero }))
 }
 const status = new StatusService(config, overleaf)
 if (config.adminPage) {
