@@ -11,6 +11,8 @@ import { registerTools, verifyDownloadLink, verifyUploadLink, fetchLastPdf, MAX_
 import { OverleafError } from './overleaf.js'
 import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
+import { registerReferenceTools } from './referenceTools.js'
+import { RateLimiter } from './rateLimit.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
@@ -27,6 +29,10 @@ const keyStore = new KeyStore(overleaf.db)
 await keyStore.init()
 const usageLog = new UsageLog(overleaf.db, { days: config.usageLogDays })
 await usageLog.init()
+const limiter = new RateLimiter({
+  callsPerMinute: config.callsPerMinute,
+  compilesPerMinute: config.compilesPerMinute,
+})
 const compiles = new CompileStore(overleaf.db)
 await compiles.init()
 
@@ -62,9 +68,11 @@ function createServer(user, key) {
     access: { user, key },
     usageLog,
     resolveProject: ref => scoped.getProject(ref),
+    limiter,
   })
   registerTools(server, scoped, config, compiles)
   registerMoreTools(server, scoped)
+  registerReferenceTools(server, scoped)
   return server
 }
 

@@ -22,6 +22,14 @@ function logDays(value) {
   return days
 }
 
+function perMinute(name, fallback) {
+  const value = process.env[name]
+  if (value === undefined || value === '') return fallback
+  const limit = Number(value)
+  if (!Number.isInteger(limit) || limit < 0) throw new Error(`${name} must be a whole number of calls per minute (0 = no limit)`)
+  return limit
+}
+
 export function loadConfig() {
   const token = required('MCP_TOKEN')
   if (token.length < 32) {
@@ -53,6 +61,10 @@ export function loadConfig() {
     // Language of the web pages: auto (each browser's language, German or
     // English, English otherwise), de or en
     uiLanguage: languageSetting(process.env.UI_LANGUAGE),
+    // Tool calls and compiles per minute that each key may make; 0 = no
+    // limit. Stops assistants that are stuck in a loop.
+    callsPerMinute: perMinute('RATE_LIMIT', 60),
+    compilesPerMinute: perMinute('COMPILE_LIMIT', 10),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

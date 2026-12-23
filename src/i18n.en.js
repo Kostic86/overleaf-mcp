@@ -348,4 +348,9 @@ export const EN = {
   "Ordner": "Folder",
   "Die Backups liegen auf demselben Server wie Overleaf. Gegen Plattenausfall oder Verlust des Servers hilft nur eine Kopie woanders, z. B. regelmäßig per <code>rsync</code> oder <code>restic</code>. Wiederherstellen: siehe Abschnitt „Backups“ in der README.": "The backups are on the same server as Overleaf. Only a copy elsewhere protects against a disk failure or losing the server, e.g. regularly with <code>rsync</code> or <code>restic</code>. To restore, see the “Backups” section of the README.",
   "Selbsttest ausgeführt.": "Self-check done.",
+  "Literatur geprüft": "Checked the bibliography",
+  "Literatur ergänzt": "Completed references",
+  "Damit ein Assistent, der in einer Schleife hängt, den Server nicht lahmlegt, gelten pro Schlüssel und Minute Grenzen: {limits}.": "So that an assistant stuck in a loop cannot tie up the server, each key has limits per minute: {limits}.",
+  "{n} Aufrufe": "{n} calls",
+  "{n}-mal Kompilieren": "{n} compiles",
 }

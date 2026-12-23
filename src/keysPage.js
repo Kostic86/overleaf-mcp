@@ -122,6 +122,8 @@ const TOOL_LABELS = {
   rename_project: N('Projekt umbenannt'),
   copy_project: N('Projekt kopiert'),
   add_reference: N('Literatur eingetragen'),
+  check_bibliography: N('Literatur geprüft'),
+  complete_references: N('Literatur ergänzt'),
 }
 
 export function toolLabel(tool) {
@@ -133,7 +135,7 @@ export function argsText(args = {}) {
   const parts = []
   if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
   else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || t('jetzt')}`)
-  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'bib_file', 'query']) {
+  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query']) {
     if (args[key]) parts.push(args[key])
   }
   if (args.version && !args.from_version) parts.push(`v${args.version}`)
@@ -418,6 +420,16 @@ function renderPage({ req, config, user, keys, projects = [], usage = [], usageD
       <li>${t('Ein Schlüssel „Nur lesen“ zeigt dem Assistenten keine Werkzeuge zum Ändern, und der Server lehnt Änderungen damit auch sonst ab. Ein Schlüssel für ausgewählte Projekte sieht nur diese und kann keine neuen anlegen.')}</li>
       <li>${t('Der Assistent sieht deine eigenen Projekte und die, die mit dir geteilt sind. Wo du nur lesen darfst, kann auch er nur lesen.')}</li>
       <li>${t('Archivierte und gelöschte Projekte zeigt er nur auf Nachfrage.')}</li>
+      ${
+        config.callsPerMinute || config.compilesPerMinute
+          ? `<li>${t('Damit ein Assistent, der in einer Schleife hängt, den Server nicht lahmlegt, gelten pro Schlüssel und Minute Grenzen: {limits}.', {
+              limits: [
+                config.callsPerMinute && t('{n} Aufrufe', { n: config.callsPerMinute }),
+                config.compilesPerMinute && t('{n}-mal Kompilieren', { n: config.compilesPerMinute }),
+              ].filter(Boolean).join(', '),
+            })}</li>`
+          : ''
+      }
       <li>${t('Andere MCP-Programme verbinden sich mit <code>{url}</code> (Streamable HTTP) und dem Header <code>Authorization: Bearer &lt;Schlüssel&gt;</code>, oder mit der Adresse samt Schlüssel wie oben.', { url: `${escapeHtml(base)}/mcp` })}</li>
     </ul>
   </section>
