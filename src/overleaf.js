@@ -147,11 +147,13 @@ export class Overleaf {
   }
 
   /**
-   * Every Overleaf account with the number of projects it owns, newest first.
-   * For the admin page.
+   * Every Overleaf account with the number of projects it owns and the
+   * number shared with it (as collaborator, reviewer, read-only or by link),
+   * newest first. For the admin page.
    */
   async listAllUsers() {
-    const [users, owners] = await Promise.all([
+    const memberFields = ACCESS_FIELDS.map(([field]) => field).filter(field => field !== 'owner_ref')
+    const [users, owners, members] = await Promise.all([
       this.db
         .collection('users')
         .aggregate([
@@ -174,9 +176,30 @@ export class Overleaf {
         .collection('projects')
         .aggregate([{ $group: { _id: '$owner_ref', count: { $sum: 1 } } }])
         .toArray(),
+      // A member can sit in several fields of one project; count it once
+      this.db
+        .collection('projects')
+        .aggregate([
+          {
+            $project: {
+              owner_ref: 1,
+              members: { $setUnion: memberFields.map(field => ({ $ifNull: [`$${field}`, []] })) },
+            },
+          },
+          { $unwind: '$members' },
+          { $match: { $expr: { $ne: ['$members', '$owner_ref'] } } },
+          { $group: { _id: '$members', count: { $sum: 1 } } },
+        ])
+        .toArray(),
     ])
-    const projectCounts = new Map(owners.filter(o => o._id).map(o => [o._id.toString(), o.count]))
-    return users.map(u => ({ ...u, projectCount: projectCounts.get(u._id.toString()) || 0 }))
+    const counts = list => new Map(list.filter(o => o._id).map(o => [o._id.toString(), o.count]))
+    const projectCounts = counts(owners)
+    const sharedCounts = counts(members)
+    return users.map(u => ({
+      ...u,
+      projectCount: projectCounts.get(u._id.toString()) || 0,
+      sharedProjectCount: sharedCounts.get(u._id.toString()) || 0,
+    }))
   }
 
   // ---------------------------------------------------------------------

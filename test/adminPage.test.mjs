@@ -52,6 +52,19 @@ test('users page escapes user data and counts', () => {
   assert.ok(html.includes(`/mcp/admin/users/${list[1]._id}`))
 })
 
+test('users page and CSV show projects shared with an account', () => {
+  const { list } = users()
+  list[1].sharedProjectCount = 2
+  const rows = userRows(list)
+  assert.equal(rows[0].sharedProjectCount, 0)
+  const html = renderUsersPage({ config, admin: list[0], rows, nonce: 'n', now: new Date('2026-12-17') })
+  assert.match(html, /<td data-sort="2" class="num">0<div class="small">\+2 geteilt<\/div><\/td>/)
+  assert.match(html, /<td data-sort="4" class="num">4<\/td>/)
+  const csv = renderUsersCsv(rows)
+  assert.ok(csv.includes(';Projekte;Geteilte Projekte;'))
+  assert.ok(csv.includes(';0;0;2;0;'))
+})
+
 test('users CSV neutralises formulas and quotes separators', () => {
   const { list } = users()
   list[0].first_name = 'A;"B"'

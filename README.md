@@ -232,7 +232,7 @@ The Community Edition has no user or project lists; those are part of Server
 Pro. The server brings its own pages at `https://tex.example.org/mcp/admin`:
 
 - **Users** (`/mcp/admin/users`): all accounts with status (active or never
-  logged in), sign-up, last activity, logins, projects and MCP keys. Search,
+  logged in), sign-up, last activity, logins, own and shared projects and MCP keys. Search,
   filters, sorting, CSV export.
 - **User details**: own and shared projects, MCP keys with their limits, the
   last MCP actions, open password links. Actions:

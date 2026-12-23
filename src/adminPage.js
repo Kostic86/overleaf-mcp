@@ -323,6 +323,7 @@ export function userRows(users, keyStats = new Map(), passwordLinks = new Map())
       lastSeen: lastSeen(u),
       loginCount: u.loginCount || 0,
       projectCount: u.projectCount || 0,
+      sharedProjectCount: u.sharedProjectCount || 0,
       mcpKeys: keys.count,
       mcpLastUsedAt: keys.lastUsedAt ? new Date(keys.lastUsedAt) : null,
     }
@@ -356,7 +357,7 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
         <td data-sort="${sortValue(r.signUpDate)}">${date(r.signUpDate)}</td>
         <td data-sort="${sortValue(r.lastSeen)}">${date(r.lastSeen)}</td>
         <td data-sort="${r.loginCount}" class="num">${r.loginCount}</td>
-        <td data-sort="${r.projectCount}" class="num">${r.projectCount}</td>
+        <td data-sort="${r.projectCount + r.sharedProjectCount}" class="num">${r.projectCount}${r.sharedProjectCount ? `<div class="small">${t('+{n} geteilt', { n: r.sharedProjectCount })}</div>` : ''}</td>
         <td data-sort="${r.mcpKeys}" class="num">${r.mcpKeys ? `${r.mcpKeys}<div class="small">${r.mcpLastUsedAt ? date(r.mcpLastUsedAt) : t('nie benutzt')}</div>` : '–'}</td>
       </tr>`
         })
@@ -398,7 +399,7 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
       <tbody>${body}</tbody>
     </table>
     </div>
-    <p class="muted small">${t('„Projekte“ zählt die Projekte, die der Person gehören. „Zuletzt aktiv“ ist der letzte Login oder, bei neueren Overleaf-Versionen, die letzte Aktivität. „Noch nie angemeldet“: Das Konto wurde angelegt, z. B. über „Nutzer registrieren“, aber noch nie benutzt. Ein Klick auf den Namen öffnet Details und Aktionen.')}</p>
+    <p class="muted small">${t('„Projekte“ zählt die Projekte, die der Person gehören; darunter steht, wie viele andere mit ihr geteilt sind. „Zuletzt aktiv“ ist der letzte Login oder, bei neueren Overleaf-Versionen, die letzte Aktivität. „Noch nie angemeldet“: Das Konto wurde angelegt, z. B. über „Nutzer registrieren“, aber noch nie benutzt. Ein Klick auf den Namen öffnet Details und Aktionen.')}</p>
   </section>`,
   })
 }
@@ -406,7 +407,7 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
 export function renderUsersCsv(rows) {
   const iso = d => (d ? d.toISOString() : '')
   return toCsv([
-    [t('Name'), t('E-Mail'), t('Admin'), t('Status'), t('Registriert'), t('Zuletzt aktiv'), t('Logins'), t('Projekte'), t('MCP-Schlüssel'), t('MCP zuletzt benutzt')],
+    [t('Name'), t('E-Mail'), t('Admin'), t('Status'), t('Registriert'), t('Zuletzt aktiv'), t('Logins'), t('Projekte'), t('Geteilte Projekte'), t('MCP-Schlüssel'), t('MCP zuletzt benutzt')],
     ...rows.map(r => [
       r.name,
       r.email,
@@ -416,6 +417,7 @@ export function renderUsersCsv(rows) {
       iso(r.lastSeen),
       r.loginCount,
       r.projectCount,
+      r.sharedProjectCount,
       r.mcpKeys,
       iso(r.mcpLastUsedAt),
     ]),
