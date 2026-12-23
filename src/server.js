@@ -20,6 +20,8 @@ import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
 import { statusRoutes } from './statusPage.js'
+import { adminLogRoutes } from './adminLogPage.js'
+import { AdminLog } from './adminLog.js'
 import { StatusService } from './status.js'
 import { UsageLog, instrumentServer } from './usage.js'
 import { VERSION } from './source.js'
@@ -246,9 +248,12 @@ if (config.userKeys) {
 }
 const status = new StatusService(config, overleaf)
 if (config.adminPage) {
-  const extraRoutes = [statusRoutes({ config, status })]
-  app.use('/mcp/admin', languageMiddleware(config.uiLanguage), adminRouter({ config, overleaf, keyStore, usageLog, extraRoutes }))
+  const adminLog = new AdminLog(overleaf.db, { days: config.adminLogDays })
+  await adminLog.init()
+  const extraRoutes = [statusRoutes({ config, status }), adminLogRoutes({ config, adminLog })]
+  app.use('/mcp/admin', languageMiddleware(config.uiLanguage), adminRouter({ config, overleaf, keyStore, usageLog, adminLog, extraRoutes }))
   if (config.selfCheck) status.startBackground()
+  if (config.updateCheck) status.startUpdateCheck()
 }
 
 app.post('/mcp', requireToken, handleMcp)

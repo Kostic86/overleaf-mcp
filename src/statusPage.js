@@ -5,6 +5,7 @@ import { escapeHtml, formatDate, sendPage } from './keysPage.js'
 import { BASE, addAdminNavItem, formToken, formatBytes, layout, tile } from './adminPage.js'
 import { backupDate, backupWarnings } from './status.js'
 import { t, N } from './i18n.js'
+import { UPGRADE_GUIDE, updateInfo } from './updates.js'
 
 addAdminNavItem({ key: 'status', href: `${BASE}/status`, label: N('System') })
 
@@ -71,6 +72,20 @@ export function statusWarnings(s, now = new Date()) {
   return warnings
 }
 
+/** Notice that there is a newer Overleaf, or ''. */
+export function updateNotice(installed, latest) {
+  const update = updateInfo(installed, latest?.version)
+  if (!update?.available) return ''
+  const link = (url, text) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${text}</a>`
+  return `<div class="notice update" role="status"><strong>${t('Overleaf {version} ist verfügbar', { version: escapeHtml(update.latest) })}</strong>
+    <ul>
+      <li>${t('Installiert ist {version}.', { version: escapeHtml(installed) })} ${link(update.notes, t('Release-Notes'))} · ${link(UPGRADE_GUIDE, t('Anleitung zum Aktualisieren'))} (<code>bin/upgrade</code>)</li>
+      ${update.major ? `<li>${t('Das ist ein großer Versionssprung: Lies vorher die Release-Notes, es können Schritte von Hand nötig sein.')}</li>` : ''}
+      ${update.ownImage ? `<li>${t('Du nutzt ein eigenes Image, meist mit nachinstallierten TeX-Paketen. Nach dem Update fehlen sie und müssen neu installiert werden.')}</li>` : ''}
+      <li>${t('Mach vorher ein Backup. Danach zeigt der Selbsttest, ob der MCP-Server mit der neuen Version läuft.')}</li>
+    </ul></div>`
+}
+
 export function renderStatusPage({ config, admin, s, nonce, message, now = new Date() }) {
   const date = d => escapeHtml(d ? formatDate(d, config) : '–')
   const token = formToken(config, admin._id)
@@ -102,6 +117,15 @@ export function renderStatusPage({ config, admin, s, nonce, message, now = new D
           ? `Community Edition ${escapeHtml(ov.version)} <span class="small muted">(${escapeHtml(t(ov.source))})</span>`
           : `${t('Community Edition, Version unbekannt')} <span class="small muted">${t('(config/version des Toolkits nicht eingebunden)')}</span>`
       }</dd>
+      ${
+        s.latest
+          ? `<dt>${t('Neueste Version')}</dt><dd>${escapeHtml(s.latest.version || '?')} <span class="small muted">${
+              s.latest.error
+                ? t('zuletzt nicht abrufbar: {error}', { error: escapeHtml(s.latest.error) })
+                : t('geprüft {date}', { date: date(s.latest.checkedAt) })
+            }</span></dd>`
+          : ''
+      }
       <dt>${t('Letzte Datenbank-Migration')}</dt><dd>${
         ov.migration ? `<code>${escapeHtml(ov.migration)}</code> <span class="small muted">${t('ausgeführt {date}', { date: date(ov.migratedAt) })}</span>` : '–'
       }</dd>
@@ -177,6 +201,7 @@ export function renderStatusPage({ config, admin, s, nonce, message, now = new D
     body: `<h1>${t('System')}</h1>
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
   ${notice}
+  ${updateNotice(ov.version, s.latest)}
   ${tiles}
   ${versions}
   ${services}
@@ -241,7 +266,7 @@ export function statusRoutes({ config, status }) {
     router.post('/status/selfcheck', async (req, res) => {
       if (!checkForm(req, res)) return
       await status.trackVersion().catch(() => {})
-      await status.selfCheck({ trigger: 'manual' })
+      await Promise.all([status.selfCheck({ trigger: 'manual' }), config.updateCheck && status.checkForUpdate()])
       console.log(`Admin ${req.admin.email} ran the self-check`)
       res.redirect(303, `${BASE}/status?done=selfcheck`)
     })

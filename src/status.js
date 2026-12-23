@@ -4,6 +4,7 @@
 
 import { readFile, statfs } from 'node:fs/promises'
 import { t, N } from './i18n.js'
+import { fetchLatestVersion } from './updates.js'
 
 const TEXLIVE_CACHE_MS = 60 * 60 * 1000
 // Compile folder for the test document. Overleaf serves output files only
@@ -362,7 +363,27 @@ export class StatusService {
     this.interval.unref?.()
   }
 
+  /** Ask for the latest Overleaf version and remember the answer. */
+  async checkForUpdate() {
+    const checkedAt = new Date()
+    try {
+      const version = await fetchLatestVersion()
+      await this.collection.updateOne({ _id: 'latest' }, { $set: { version, checkedAt, error: null } }, { upsert: true })
+    } catch (err) {
+      // Keep the last known version
+      await this.collection.updateOne({ _id: 'latest' }, { $set: { checkedAt, error: err.message } }, { upsert: true })
+    }
+  }
+
+  /** Look for a newer Overleaf shortly after start and then once a day. */
+  startUpdateCheck({ delayMs = 30 * 1000, everyMs = 24 * 60 * 60 * 1000 } = {}) {
+    const run = () => this.checkForUpdate().catch(err => console.error('Update check could not run:', err.message))
+    this.updateTimers = [setTimeout(run, delayMs), setInterval(run, everyMs)]
+    for (const timer of this.updateTimers) timer.unref?.()
+  }
+
   stop() {
+    this.updateTimers?.forEach(clearInterval)
     clearTimeout(this.startTimer)
     clearInterval(this.interval)
   }
@@ -377,7 +398,7 @@ export class StatusService {
       }
     }
     await this.trackVersion().catch(() => {})
-    const [services, mongo, redis, overleaf, tex, disks, backups, selfcheck, passed, version] = await Promise.all([
+    const [services, mongo, redis, overleaf, tex, disks, backups, selfcheck, passed, version, latest] = await Promise.all([
       this.services(),
       settle(() => this.mongo()),
       settle(() => this.redis()),
@@ -388,8 +409,9 @@ export class StatusService {
       this.collection.findOne({ _id: 'selfcheck' }),
       this.collection.findOne({ _id: 'selfcheck-passed' }),
       this.collection.findOne({ _id: 'version' }),
+      this.config.updateCheck ? this.collection.findOne({ _id: 'latest' }) : null,
     ])
-    return { services, mongo, redis, overleaf, tex, disks, backups, selfcheck, passed, version }
+    return { services, mongo, redis, overleaf, tex, disks, backups, selfcheck, passed, version, latest }
   }
 }
 

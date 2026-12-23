@@ -15,10 +15,11 @@ function trimSlash(url) {
   return url.replace(/\/+$/, '')
 }
 
-function logDays(value) {
-  if (value === undefined || value === '') return 90
+function logDays(name, fallback) {
+  const value = process.env[name]
+  if (value === undefined || value === '') return fallback
   const days = Number(value)
-  if (!Number.isInteger(days) || days < 0) throw new Error('USAGE_LOG_DAYS must be a whole number of days (0 = off)')
+  if (!Number.isInteger(days) || days < 0) throw new Error(`${name} must be a whole number of days (0 = off)`)
   return days
 }
 
@@ -54,7 +55,9 @@ export function loadConfig() {
     adminPage: process.env.ADMIN_PAGE !== 'false',
     // Days to keep the log of tool calls (who, when, which tool and
     // project; no contents). 0 turns the log off.
-    usageLogDays: logDays(process.env.USAGE_LOG_DAYS),
+    usageLogDays: logDays('USAGE_LOG_DAYS', 90),
+    // Days to keep the log of what admins did on the admin pages
+    adminLogDays: logDays('ADMIN_LOG_DAYS', 365),
     // Repository the pages link to as the source code (AGPL). Point it at
     // your own repository if you run a changed version.
     sourceUrl: sourceUrl(process.env.SOURCE_URL),
@@ -104,6 +107,8 @@ export function loadConfig() {
     backupDir: process.env.BACKUP_DIR === undefined ? '/backups' : process.env.BACKUP_DIR,
     // Run the self-check after start and every 6 hours
     selfCheck: process.env.SELF_CHECK !== 'false',
+    // Look once a day whether there is a newer Overleaf
+    updateCheck: process.env.UPDATE_CHECK !== 'false',
     filestoreUrl: trimSlash(
       process.env.FILESTORE_URL || 'http://127.0.0.1:3009'
     ),
