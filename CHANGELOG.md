@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The user list on the admin page also counts projects shared with an account
+  (as collaborator, reviewer, read-only or by link), below the number of own
+  projects. The CSV export has a new column for them. Before, an account that
+  only had shared projects showed 0.
+
 ## 1.2.0
 
 - New tool `create_upload_link`: a link, valid for 15 minutes, that takes one

@@ -249,7 +249,7 @@ nur in Server Pro. Der MCP-Server bringt deshalb unter
 
 - **Nutzer** (`/mcp/admin/users`): alle Konten mit Status („Aktiv“ oder
   „Noch nie angemeldet“), Registrierung, letzter Aktivität, Logins, eigenen
-  Projekten und MCP-Schlüsseln. Suche, Filter, Sortieren, CSV-Export.
+  und geteilten Projekten und MCP-Schlüsseln. Suche, Filter, Sortieren, CSV-Export.
 - **Nutzer-Details** (Klick auf einen Namen): eigene und geteilte Projekte,
   MCP-Schlüssel, offene Links zum Passwortsetzen. Aktionen:
   - *Link zum Passwortsetzen erzeugen*, eine Woche gültig, wie die Links von
