@@ -60,6 +60,11 @@ or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 | `rename_project` | Rename a project (owner only) |
 | `copy_project` | Copy a project with all files |
 | `add_reference` | Fetch BibTeX for DOIs (arXiv too) and add it to the `.bib` file |
+| `check_bibliography` | Citations without an entry, entries never cited, duplicates, missing fields and syntax problems, with file and line |
+| `complete_references` | Fill in missing fields of `.bib` entries from their DOI; existing fields stay as they are |
+| `list_zotero_libraries`, `search_zotero` | Look into the user's Zotero library and groups (see [Zotero](#zotero)) |
+| `import_from_zotero` | Add works or a whole collection from Zotero to the `.bib` file |
+| `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
 | `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
 | `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
 
@@ -224,7 +229,26 @@ script adds a menu item "Claude & ChatGPT" to Overleaf that leads there
 - The page checks who is logged in by asking Overleaf with the browser's
   session cookie. The server knows no Overleaf passwords or session secrets.
 - Forms from other sites are refused (origin check and form token).
+- Each key may make 60 tool calls and 10 compiles per minute, so that an
+  assistant stuck in a loop cannot tie up the server. Change that with
+  `RATE_LIMIT` and `COMPILE_LIMIT` (`0` = no limit).
 - Turn the page off with `USER_KEYS=false` in `config/overleaf-mcp.env`.
+
+### Zotero
+
+The Community Edition has no Zotero integration. Here, people connect their
+own Zotero on `/mcp/keys` with a Zotero API key (the page links to the right
+form on zotero.org). Their assistants can then search the library and groups
+and take works over into a project's `.bib` file, in BibTeX or biblatex as the
+project needs. Citation keys pinned in Zotero or by Better BibTeX are kept.
+
+- The server only reads from Zotero, and a read-only Zotero key is enough.
+- The Zotero key is stored encrypted in MongoDB (`mcpZotero`) with a key
+  derived from `MCP_TOKEN`. After changing `MCP_TOKEN`, people connect again.
+- All MCP keys of a person can read that person's Zotero, including keys
+  limited to some projects.
+- The server needs access to `https://api.zotero.org`. `ZOTERO=false` turns
+  the integration off.
 
 ## Admin pages
 
@@ -250,12 +274,16 @@ Pro. The server brings its own pages at `https://tex.example.org/mcp/admin`:
   project and result, filterable by account, action and errors.
 - **System** (`/mcp/admin/status`): reachable Overleaf services, versions
   (Overleaf, TeX Live, MongoDB, Redis), disk space, backups and a self-check,
-  topped by either "all fine" or what to look at.
+  topped by either "all fine" or what to look at. Says when there is a newer
+  Overleaf, with release notes.
+- **Admin log** (`/mcp/admin/log`): who granted or removed admin rights,
+  revoked keys or created password links, when and for whom; searchable.
 
 Only accounts with `isAdmin` in Overleaf see these pages; everybody else gets
 403. Login works through the Overleaf session as on `/mcp/keys`, forms are
-protected against other sites, and every action is written to the container
-log (`docker logs overleaf-mcp`). Turn them off with `ADMIN_PAGE=false`.
+protected against other sites. Actions are kept in the MongoDB collection
+`mcpAdminLog` for 365 days (`ADMIN_LOG_DAYS`, `0` = off) and also written to
+the container log. Turn the pages off with `ADMIN_PAGE=false`.
 
 ![AI usage page](docs/usage.png)
 
@@ -280,6 +308,10 @@ The server reads the Overleaf version from the toolkit's `config/version` (the
 override mounts it) and from the newest database migration. When either
 changes, i.e. after an Overleaf upgrade, the page says "Overleaf was updated
 …" until a self-check has passed.
+
+Once a day the server reads which version the Overleaf Toolkit recommends (a
+public file on GitHub; nothing about your server is sent) and the page says
+when that is newer than yours. `UPDATE_CHECK=false` turns this off.
 
 ![Status page](docs/status.png)
 
@@ -409,6 +441,8 @@ Anyone who knows that URL has the key's access; treat it like a password.
 - **Moving files:** Overleaf has no internal interface for it, so `move_file`
   creates the file anew and then deletes the old one. The history shows a new
   file; the old file's history stays under its old name.
+- **Lint:** `lint_latex` reads the sources only; it is no replacement for
+  compiling. It is built in because the Community Edition image has no `chktex`.
 - **DOIs:** `add_reference` asks `https://doi.org`, which forwards to the
   registry of the DOI (Crossref, or `data.crosscite.org` for DataCite DOIs
   such as arXiv's), so the server needs internet access to those hosts. arXiv
@@ -430,7 +464,12 @@ All settings go into `config/overleaf-mcp.env`; see
 | `ALLOW_TOKEN_IN_PATH` | `false` | Accept keys in the URL (claude.ai, ChatGPT) |
 | `USER_KEYS` | `true` | Personal keys at `/mcp/keys` |
 | `ADMIN_PAGE` | `true` | Admin pages at `/mcp/admin` |
+| `RATE_LIMIT` | `60` | Tool calls per minute and key, `0` = no limit |
+| `COMPILE_LIMIT` | `10` | Compiles per minute and key, `0` = no limit |
+| `ZOTERO` | `true` | Zotero integration |
 | `USAGE_LOG_DAYS` | `90` | Days to keep the usage log, `0` = off |
+| `ADMIN_LOG_DAYS` | `365` | Days to keep the admin log, `0` = off |
+| `UPDATE_CHECK` | `true` | Look once a day for a newer Overleaf |
 | `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
 | `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |

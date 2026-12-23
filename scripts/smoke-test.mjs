@@ -143,6 +143,17 @@ check('read_file returns image', image.result.content.some(c => c.type === 'imag
 const ignored = await call('write_file', { project, path: 'build/notes.aux', content: 'x' })
 check('ignored file names are reported', ignored.isError, ignored.text.slice(0, 80))
 
+await call('write_file', { project, path: 'smoke.bib', content: '@article{known, author={A}, title={T}, journal={J}, year=2020}\n' })
+await call('write_file', { project, path: 'sections/refs.tex', content: 'See \\cite{known} and \\cite{unknown} in Figure~\\ref{nowhere}.\n' })
+const bibliography = await call('check_bibliography', { project })
+check(
+  'check_bibliography finds the missing entry',
+  bibliography.json?.undefinedCitations?.map(c => c.key).join() === 'unknown',
+  JSON.stringify(bibliography.json?.undefinedCitations)
+)
+const lint = await call('lint_latex', { project, severity: 'error' })
+check('lint_latex finds the missing label', lint.text.includes('sections/refs.tex:1: nowhere'))
+
 const deleted = await call('delete_file', { project, path: 'figures/dot.png' })
 check('delete_file', !deleted.isError, deleted.text)
 
