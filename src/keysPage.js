@@ -10,6 +10,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
 import { sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
+import { THEME_SCRIPT, THEME_STYLE, themeButton, themeHead } from './theme.js'
 import { ZoteroClient, ZoteroError } from './zotero.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
@@ -311,38 +312,39 @@ function renderPage({ zotero, req, config, user, keys, projects = [], usage = []
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>${t('Claude und ChatGPT mit Overleaf verbinden')}</title>
-<style nonce="${nonce}">
-  :root { --green: #138a07; --green-dark: #0b6a03; --red: #b42318; --text: #1b222c; --muted: #5d6879; --line: #d9dde3; --bg: #f4f5f6; }
+${themeHead(nonce)}
+<style nonce="${nonce}">${THEME_STYLE}
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-  header { background: #1b222c; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header { background: var(--header); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
   header a { color: #fff; }
   main { max-width: 860px; margin: 0 auto; padding: 24px; }
   footer.source { max-width: 860px; margin: 0 auto; padding: 0 24px 24px; color: var(--muted); font-size: 13px; }
   footer.source a { color: inherit; }
-  section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
+  main a { color: var(--link); }
   h1 { font-size: 26px; margin: 0 0 6px; }
   h2 { font-size: 19px; margin: 0 0 12px; }
   h3 { font-size: 16px; margin: 18px 0 8px; }
   .muted { color: var(--muted); }
-  .step { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--green); color: #fff; align-items: center; justify-content: center; font-size: 14px; margin-right: 8px; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: #eef0f2; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+  .step { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--button); color: #fff; align-items: center; justify-content: center; font-size: 14px; margin-right: 8px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: var(--code); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
   .copy { display: flex; gap: 8px; align-items: stretch; margin: 6px 0; }
   .copy code { flex: 1; padding: 8px 10px; display: block; }
   button, input[type=text], input[type=password] { font: inherit; }
-  button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 12px; }
-  button.primary { background: var(--green); border-color: var(--green); color: #fff; padding: 8px 16px; }
-  button.primary:hover { background: var(--green-dark); }
-  button.danger { color: var(--red); border-color: #f1b0aa; }
-  input[type=text], input[type=password] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: min(100%, 360px); }
+  button { color: var(--text); cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; }
+  button.primary { background: var(--button); border-color: var(--button); color: #fff; padding: 8px 16px; }
+  button.primary:hover { background: var(--button-hover); }
+  button.danger { color: var(--red); border-color: var(--red-line); }
+  input[type=text], input[type=password] { background: var(--surface); color: var(--text); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; width: min(100%, 360px); }
   form.create .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
-  .newkey { border: 2px solid var(--green); background: #f3fbf2; }
+  .newkey { border: 2px solid var(--green); background: var(--green-bg); }
   .notice { padding: 10px 14px; border-radius: 6px; margin-bottom: 20px; }
-  .notice.ok { background: #e7f6e5; border: 1px solid #b7e1b1; }
-  .notice.err { background: #fdecea; border: 1px solid #f1b0aa; }
+  .notice.ok { background: var(--ok-bg); border: 1px solid var(--green-line); }
+  .notice.err { background: var(--red-bg); border: 1px solid var(--red-line); }
   .warn { color: var(--red); font-weight: 600; }
   ul, ol { padding-left: 22px; }
   li { margin: 4px 0; }
@@ -352,11 +354,11 @@ function renderPage({ zotero, req, config, user, keys, projects = [], usage = []
   legend { font-weight: 600; padding: 0 4px; }
   label.choice { display: block; margin: 4px 0; }
   .projects { max-height: 220px; overflow-y: auto; margin: 6px 0 0 24px; }
-  select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  select { color: var(--text); font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
   .scroll { overflow-x: auto; }
   .ok-mark { color: var(--green); font-weight: 600; }
   .err-mark { color: var(--red); font-weight: 600; }
-  tr.failed { background: #fff8f7; }
+  tr.failed { background: var(--red-soft); }
   table.usage td { vertical-align: top; font-size: 14px; }
   @media (max-width: 640px) { table.keys th:nth-child(3), table.keys td:nth-child(3), table.keys th:nth-child(4), table.keys td:nth-child(4) { display: none; } }
 </style>
@@ -364,7 +366,7 @@ function renderPage({ zotero, req, config, user, keys, projects = [], usage = []
 <body>
 <header>
   <strong>${t('Overleaf × KI-Assistenten')}</strong>
-  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ` <a href="/mcp/admin/users">${t('Alle Nutzer')}</a> ·` : ''} <a href="/project">${t('Zurück zu Overleaf')}</a></span>
+  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ` <a href="/mcp/admin/users">${t('Alle Nutzer')}</a> ·` : ''} <a href="/project">${t('Zurück zu Overleaf')}</a> · ${themeButton()}</span>
 </header>
 <main>
   <h1>${t('Claude und ChatGPT mit Overleaf verbinden')}</h1>
@@ -477,7 +479,7 @@ function renderPage({ zotero, req, config, user, keys, projects = [], usage = []
   </section>
 </main>
 ${sourceFooter(config.sourceUrl)}
-<script nonce="${nonce}">
+<script nonce="${nonce}">${THEME_SCRIPT}
   document.querySelectorAll('[data-copy]').forEach(function (button) {
     button.addEventListener('click', function () {
       navigator.clipboard.writeText(button.dataset.copy).then(function () {

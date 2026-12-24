@@ -27,6 +27,8 @@ Tested with Overleaf CE 6.3.4 and 6.4.0 (Overleaf Toolkit). The web pages are in
 and German: each visitor gets their browser's language (English for any other),
 or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 
+The pages follow the system's light or dark mode, with a switch at the top.
+
 ![Personal keys page](docs/keys.png)
 
 ## Tools

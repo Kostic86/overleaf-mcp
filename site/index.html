@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>overleaf-mcp: AI assistants for your own Overleaf</title>
+<meta name="description" content="Free add-on for self-hosted Overleaf Community Edition: Claude and ChatGPT read, edit and compile LaTeX projects live, and admins get user lists, backups and a status page.">
+<meta property="og:title" content="AI assistants for your own Overleaf">
+<meta property="og:description" content="Free add-on for self-hosted Overleaf Community Edition. Claude and ChatGPT write in your projects, live. Admins get user lists, backups and a status page.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23c2301f'/%3E%3Cpath d='M10 7v18M7 7h6M7 25h6' stroke='white' stroke-width='2.4'/%3E%3Cpath d='M18 21h7' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/LM-regular.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Language: ?lang=de, else the last choice, else the browser's
+  try {
+    var want = /[?&]lang=(de|en)/.exec(location.search)
+    var lang = (want && want[1]) || localStorage.getItem('lang') || navigator.language
+    document.documentElement.lang = /^de/i.test(lang) ? 'de' : 'en'
+  } catch (e) {}
+</script>
+<style>
+@font-face { font-family: LM; src: url(fonts/LM-regular.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: LM; src: url(fonts/LM-italic.woff2) format('woff2'); font-style: italic; font-display: swap; }
+@font-face { font-family: LM; src: url(fonts/LM-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fff, #16181b); --ink: light-dark(#17181a, #ece9e4); --soft: light-dark(#5b5f66, #a9abb0);
+  --rule: light-dark(#d5d7da, #3a3d42); --field: light-dark(#c2301f, #7f2016); --mark: light-dark(#b32a1a, #ff9382);
+  --code: light-dark(#f3f3f1, #202327); --hand: light-dark(#1f4fbf, #8fb2ff);
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 20px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 19px/1.5 LM, 'Latin Modern Roman', 'Computer Modern', Georgia, serif; overflow-x: clip; }
+html[lang=de] body [lang=en], html[lang=en] body [lang=de] { display: none; }
+a { color: var(--mark); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--hand); outline-offset: 3px; }
+h1, h2, h3, p, dl, dd, figure, ol, ul { margin: 0; }
+h1 { font-size: clamp(36px, 5.2vw, 60px); line-height: 1.06; font-weight: 400; letter-spacing: -.012em; text-wrap: balance; max-width: 17em; }
+h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.12; font-weight: 400; text-wrap: balance; }
+h3 { font-size: 21px; line-height: 1.3; }
+code, pre, .src { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { font-size: .8em; background: var(--code); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+button { font: inherit; cursor: pointer; }
+.wrap { max-width: 1180px; margin-inline: auto; padding-inline: max(20px, 4vw); }
+.soft { color: var(--soft); }
+.small { font-size: 16px; }
+
+.field { background: var(--field); color: #fff; }
+.field a { color: #fff; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 26px; padding-block: 18px; font-size: 18px; }
+nav b { margin-right: auto; font-size: 21px; }
+nav a { text-decoration: none; padding-block: 8px; }
+nav a:hover { text-decoration: underline; }
+nav button { background: none; border: 1px solid #ffffff99; border-radius: 4px; color: #fff; padding: 5px 12px; min-height: 40px; }
+.hero { padding-block: clamp(26px, 4vw, 54px) clamp(34px, 5vw, 64px); }
+.hero > p { font-size: clamp(19px, 1.8vw, 22px); max-width: 37em; margin-top: 18px; }
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.go a { display: inline-flex; align-items: center; min-height: 48px; padding: 6px 22px; border-radius: 4px; border: 1px solid #fff; text-decoration: none; }
+.go a:first-child { background: #fff; color: #a42617; }
+.go a:hover { text-decoration: underline; }
+
+.demo { margin-top: clamp(28px, 4vw, 48px); color: #17181a; }
+.ask { display: inline-block; background: #17181a; color: #fff; padding: 9px 18px; border-radius: 6px 6px 0 0; }
+.ask b { font-weight: 400; opacity: .75; margin-right: 8px; }
+.panes { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); box-shadow: 0 18px 40px #0000003d; }
+.src { background: #202225; color: #e9e7e2; padding: 22px 0 14px; font-size: 14.5px; line-height: 1.75; counter-reset: l; display: flex; flex-direction: column; }
+.src div { counter-increment: l; padding: 0 16px 0 52px; position: relative; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.75em; }
+.src div::before { content: counter(l); position: absolute; left: 0; width: 34px; text-align: right; color: #85888e; }
+.src i { font-style: normal; color: #ffa596; }
+.src .on { background: #2f3b58; }
+.src .on::after { content: 'Claude'; font-size: 12px; line-height: 1; background: #8fb2ff; color: #10192e; padding: 3px 6px 4px; border-radius: 0 3px 3px 3px; margin-left: 1px; vertical-align: 1px; }
+.src p { margin-top: auto; padding: 14px 16px 0 18px; font-size: 13.5px; color: #b9bbc0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.src button { background: none; border: 1px solid #72757b; color: #fff; border-radius: 4px; font-size: 13.5px; padding: 4px 12px; min-height: 36px; }
+.page { background: #fff; padding: clamp(20px, 3vw, 38px); font-size: 17.5px; line-height: 1.42; }
+.page h3 { font-size: 22px; margin-bottom: 8px; }
+.page p { text-align: justify; hyphens: auto; min-height: 3.1em; }
+.page svg { display: block; width: 100%; max-width: 290px; margin: 0 auto 4px; }
+.page figcaption { text-align: center; font-size: 16px; }
+.demo > .small { color: #fff; margin-top: 12px; }
+
+section { padding-block: clamp(46px, 7vw, 92px); }
+section + section > .wrap::before { content: ''; display: block; border-top: 1px solid var(--rule); margin-bottom: clamp(46px, 7vw, 92px); }
+section + section { padding-top: 0; }
+.lead { max-width: 36em; margin-top: 14px; font-size: 20px; }
+.asks { margin-top: 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; }
+.asks > div { border-top: 1px solid var(--rule); padding-block: 18px 22px; }
+.asks dt { font-style: italic; font-size: 22px; line-height: 1.3; }
+.asks dd { margin-top: 6px; color: var(--soft); }
+.admin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); gap: 32px 56px; align-items: start; margin-top: 34px; }
+.admin ul { list-style: none; padding: 0; }
+.admin li { padding-block: 11px; border-top: 1px solid var(--rule); }
+.admin li:first-child { border-top: 0; padding-top: 0; }
+.shots { display: grid; gap: 26px; }
+.shots img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; }
+figcaption.small { margin-top: 8px; color: var(--soft); }
+
+.parts { display: grid; grid-template-columns: minmax(0, 1fr) 90px minmax(0, 2.3fr); align-items: center; margin-top: 36px; }
+.who { display: grid; gap: 10px; text-align: center; }
+.who span, .server > div > div { border: 1.5px solid var(--ink); border-radius: 4px; padding: 13px 16px; }
+.arrow { height: 1.5px; background: var(--ink); position: relative; margin-inline: 8px; }
+.arrow::after { content: ''; position: absolute; right: 0; top: -5px; width: 10px; height: 10px; border: solid var(--ink); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.server { border: 1.5px dashed var(--soft); border-radius: 6px; padding: 14px 20px 22px; }
+.server > div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.server .new { background: var(--field); border-color: var(--field); color: #fff; }
+.steps { margin-top: 38px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 26px; }
+.steps li { counter-increment: s; padding-left: 44px; position: relative; }
+.steps li::before { content: counter(s) '.'; position: absolute; left: 0; font-size: 26px; line-height: 1.1; color: var(--mark); }
+.cmd { display: flex; align-items: stretch; margin-top: 10px; background: var(--code); border-radius: 4px; }
+.cmd pre { flex: 1; margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+.cmd button { border: 0; border-left: 1px solid var(--rule); background: none; color: var(--mark); padding: 0 18px; min-width: 96px; font-size: 17px; }
+.cmd button:hover { text-decoration: underline; }
+.honest { columns: 2; column-gap: 56px; margin-top: 28px; padding-left: 1.1em; }
+.honest li { break-inside: avoid; padding-bottom: 12px; }
+.honest li::marker { color: var(--mark); }
+footer { padding-block: 34px 44px; }
+footer a { color: #fff; }
+footer p { max-width: 44em; }
+footer p + p { margin-top: 8px; }
+@media (max-width: 860px) {
+  .panes, .admin, .asks { grid-template-columns: minmax(0, 1fr); }
+  .honest { columns: 1; }
+  .parts { grid-template-columns: minmax(0, 1fr); }
+  .arrow { width: 1.5px; height: 34px; margin: 10px auto; }
+  .arrow::after { right: -4.5px; top: auto; bottom: 0; transform: rotate(135deg); }
+  .who { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .who span { padding-inline: 6px; }
+}
+@media (max-width: 520px) {
+  nav a:not(:last-of-type) { display: none; }
+  .src { font-size: 13px; }
+  .src div { padding-left: 42px; } .src div::before { width: 26px; }
+  .server > div { grid-template-columns: 1fr; }
+  .cmd { flex-direction: column; } .cmd button { border-left: 0; border-top: 1px solid var(--rule); min-height: 44px; }
+}
+</style>
+</head>
+<body>
+<header class="field">
+  <div class="wrap">
+    <nav>
+      <b>overleaf-mcp</b>
+      <a href="#admins"><span lang="en">For admins</span><span lang="de">Für Admins</span></a>
+      <a href="#install"><span lang="en">Install</span><span lang="de">Installieren</span></a>
+      <a href="https://github.com/Kostic86/overleaf-mcp">GitHub</a>
+      <button type="button" id="lang"><span lang="en">Deutsch</span><span lang="de">English</span></button>
+    </nav>
+    <div class="hero">
+      <h1><span lang="en">Let Claude and ChatGPT write in your own Overleaf</span><span lang="de">Lass Claude und ChatGPT in deinem eigenen Overleaf schreiben</span></h1>
+      <p lang="en">A free add-on for self-hosted Overleaf Community Edition. Assistants read, edit and compile your LaTeX projects while you watch, and admins get the pages the Community Edition leaves out.</p>
+      <p lang="de">Eine kostenlose Erweiterung für die selbst gehostete Overleaf Community Edition. Assistenten lesen, ändern und kompilieren deine LaTeX-Projekte, während du zusiehst. Admins bekommen die Seiten, die in der Community Edition fehlen.</p>
+      <div class="go">
+        <a href="#install"><span lang="en">Install it</span><span lang="de">Installieren</span></a>
+        <a href="https://github.com/Kostic86/overleaf-mcp"><span lang="en">View the source</span><span lang="de">Quellcode ansehen</span></a>
+      </div>
+
+      <figure class="demo">
+        <div class="ask"><b><span lang="en">You:</span><span lang="de">Du:</span></b><span lang="en">Tighten the introduction and fix the broken reference.</span><span lang="de">Straffe die Einleitung und repariere den kaputten Verweis.</span></div>
+        <div class="panes">
+          <div class="src" id="src">
+            <div><i>\section</i>{Introduction}</div>
+            <div id="l1">We show that wheat yields rise with rainfall</div>
+            <div id="l2">(Figure~<i>\ref</i>{fig:yield}).</div>
+            <div><i>\begin</i>{figure}</div>
+            <div>  <i>\includegraphics</i>{yield.pdf}</div>
+            <div>  <i>\caption</i>{Yield and rainfall.}</div>
+            <div>  <i>\label</i>{fig:yield}</div>
+            <div><i>\end</i>{figure}</div>
+            <p><span id="state" aria-live="off"><span lang="en">Compiled, no errors</span><span lang="de">Kompiliert, keine Fehler</span></span><button type="button" id="again" hidden><span lang="en">Play again</span><span lang="de">Noch einmal</span></button></p>
+          </div>
+          <div class="page" lang="x-paper">
+            <h3>1&ensp;Introduction</h3>
+            <p id="out">We show that wheat yields rise with rainfall (Figure 1).</p>
+            <svg viewBox="0 0 340 170" role="img" aria-label="Example chart: yield rises with rainfall">
+              <g fill="none" stroke="#17181a" stroke-width="1.3"><path d="M36 10v132h290"/><path d="M36 122h-5M36 82h-5M36 42h-5M106 142v5M176 142v5M246 142v5M316 142v5"/></g>
+              <path d="M48 124L316 28" stroke="#c2301f" stroke-width="1.8"/>
+              <g fill="#17181a"><circle cx="60" cy="126" r="3"/><circle cx="84" cy="105" r="3"/><circle cx="112" cy="110" r="3"/><circle cx="138" cy="86" r="3"/><circle cx="160" cy="92" r="3"/><circle cx="190" cy="66" r="3"/><circle cx="214" cy="73" r="3"/><circle cx="240" cy="48" r="3"/><circle cx="268" cy="53" r="3"/><circle cx="300" cy="27" r="3"/></g>
+              <text x="181" y="165" text-anchor="middle" font-size="14" font-family="LM, serif">Rainfall</text>
+              <text transform="translate(18 76) rotate(-90)" text-anchor="middle" font-size="14" font-family="LM, serif">Yield</text>
+            </svg>
+            <figcaption>Figure 1: Yield and rainfall.</figcaption>
+          </div>
+        </div>
+        <p class="small"><span lang="en">Edits go through Overleaf's own editor service, so everybody who has the project open sees them at once. Example text.</span><span lang="de">Änderungen laufen über Overleafs eigenen Editor-Dienst. Wer das Projekt offen hat, sieht sie sofort. Beispieltext.</span></p>
+      </figure>
+    </div>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap">
+    <h2><span lang="en">What you can ask for</span><span lang="de">Worum du bitten kannst</span></h2>
+    <p class="lead" lang="en">Works in claude.ai, ChatGPT, Claude Code and other programs that speak MCP. On claude.ai and ChatGPT you paste one address; nobody installs anything on their computer.</p>
+    <p class="lead" lang="de">Das geht in claude.ai, ChatGPT, Claude Code und anderen Programmen, die MCP sprechen. In claude.ai und ChatGPT fügst du eine Adresse ein; niemand muss etwas auf dem eigenen Rechner installieren.</p>
+    <dl class="asks">
+      <div><dt><span lang="en">“Compile it and fix the errors.”</span><span lang="de">„Kompiliere das und behebe die Fehler.“</span></dt><dd><span lang="en">Errors come back with file and line. The assistant can also look at the finished PDF pages.</span><span lang="de">Fehler kommen mit Datei und Zeile zurück. Der Assistent kann sich auch die fertigen PDF-Seiten ansehen.</span></dd></div>
+      <div><dt><span lang="en">“Is my bibliography complete?”</span><span lang="de">„Ist mein Literaturverzeichnis vollständig?“</span></dt><dd><span lang="en">Finds citations without an entry, unused and duplicate entries, and fills in missing fields from the DOI.</span><span lang="de">Findet Zitate ohne Eintrag sowie ungenutzte und doppelte Einträge und ergänzt fehlende Felder über die DOI.</span></dd></div>
+      <div><dt><span lang="en">“Add the papers from my Zotero collection.”</span><span lang="de">„Übernimm die Paper aus meiner Zotero-Sammlung.“</span></dt><dd><span lang="en">Each person connects their own Zotero. The server only reads from it.</span><span lang="de">Jede Person verbindet ihr eigenes Zotero. Der Server liest dort nur.</span></dd></div>
+      <div><dt><span lang="en">“What changed since Monday? Put chapter 2 back.”</span><span lang="de">„Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“</span></dt><dd><span lang="en">Reads the version history, compares versions and restores single files. That can be undone too.</span><span lang="de">Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen.</span></dd></div>
+      <div><dt><span lang="en">“Start my thesis from the template.”</span><span lang="de">„Leg meine Abschlussarbeit aus der Vorlage an.“</span></dt><dd><span lang="en">Admins offer projects as templates; everybody can start from them.</span><span lang="de">Admins bieten Projekte als Vorlagen an, alle können damit anfangen.</span></dd></div>
+      <div><dt><span lang="en">“Only read, don't change anything.”</span><span lang="de">„Nur lesen, nichts ändern.“</span></dt><dd><span lang="en">Keys can be read-only, limited to some projects, or expire after 7 to 365 days. You see what your assistants did.</span><span lang="de">Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder nach 7 bis 365 Tagen ablaufen. Du siehst, was deine Assistenten getan haben.</span></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="admins">
+  <div class="wrap">
+    <h2><span lang="en">The admin pages the Community Edition lacks</span><span lang="de">Die Admin-Seiten, die der Community Edition fehlen</span></h2>
+    <div class="admin">
+      <ul>
+        <li><b><span lang="en">Users and projects.</span><span lang="de">Nutzer und Projekte.</span></b> <span lang="en">Who is active, who owns what, how large it is. Create password links without sending e-mail.</span><span lang="de">Wer aktiv ist, wem was gehört, wie groß es ist. Links zum Passwortsetzen auch ohne E-Mail-Versand.</span></li>
+        <li><b><span lang="en">Daily backups.</span><span lang="de">Tägliche Backups.</span></b> <span lang="en">Database, files and settings, while Overleaf keeps running. Restoring is described step by step.</span><span lang="de">Datenbank, Dateien und Einstellungen, während Overleaf weiterläuft. Das Wiederherstellen ist Schritt für Schritt beschrieben.</span></li>
+        <li><b><span lang="en">Status and self-check.</span><span lang="de">Status und Selbsttest.</span></b> <span lang="en">Services, disk space, versions, and whether everything still works after an Overleaf update.</span><span lang="de">Dienste, Speicherplatz, Versionen und ob nach einem Overleaf-Update noch alles funktioniert.</span></li>
+        <li><b><span lang="en">Notifications.</span><span lang="de">Benachrichtigungen.</span></b> <span lang="en">By phone push, e-mail or webhook when a backup fails or a disk fills up.</span><span lang="de">Per Push aufs Handy, E-Mail oder Webhook, wenn ein Backup fehlschlägt oder eine Platte vollläuft.</span></li>
+        <li><b><span lang="en">Logs.</span><span lang="de">Protokolle.</span></b> <span lang="en">What assistants and admins did, without the contents of files.</span><span lang="de">Was Assistenten und Admins getan haben, ohne die Inhalte von Dateien.</span></li>
+      </ul>
+      <div class="shots">
+        <figure>
+          <picture lang="en"><source srcset="img/users-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/users-en-light.webp" width="1770" height="1050" loading="lazy" alt="User list with status, sign-up date, last activity, projects and keys"></picture>
+          <picture lang="de"><source srcset="img/users-de-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/users-de-light.webp" width="1770" height="1050" loading="lazy" alt="Nutzerliste mit Status, Registrierung, letzter Aktivität, Projekten und Schlüsseln"></picture>
+          <figcaption class="small"><span lang="en">The user list, with example accounts</span><span lang="de">Die Nutzerliste, mit Beispielkonten</span></figcaption>
+        </figure>
+        <figure>
+          <picture lang="en"><source srcset="img/usage-en-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/usage-en-light.webp" width="1770" height="1050" loading="lazy" alt="Log of assistant actions with time, account, key, action, project and result"></picture>
+          <picture lang="de"><source srcset="img/usage-de-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/usage-de-light.webp" width="1770" height="1050" loading="lazy" alt="Protokoll der Assistenten mit Zeit, Konto, Schlüssel, Aktion, Projekt und Ergebnis"></picture>
+          <figcaption class="small"><span lang="en">What assistants did, and whether it worked</span><span lang="de">Was Assistenten getan haben und ob es geklappt hat</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2><span lang="en">One more container, Overleaf stays as it is</span><span lang="de">Ein Container mehr, Overleaf bleibt, wie es ist</span></h2>
+    <p class="lead" lang="en">You need Overleaf Community Edition installed with the <a href="https://github.com/overleaf/toolkit">Overleaf Toolkit</a> and a reverse proxy with HTTPS. Tested with Overleaf 6.3.4 and 6.4.0.</p>
+    <p class="lead" lang="de">Du brauchst die Overleaf Community Edition, installiert mit dem <a href="https://github.com/overleaf/toolkit">Overleaf Toolkit</a>, und einen Reverse Proxy mit HTTPS. Getestet mit Overleaf 6.3.4 und 6.4.0.</p>
+    <div class="parts">
+      <div class="who"><span>claude.ai</span><span>ChatGPT</span><span>Claude Code</span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="server"><span lang="en">Your server</span><span lang="de">Dein Server</span>
+        <div>
+          <div class="new"><b>overleaf-mcp</b><br><span lang="en">keys, tools, admin pages</span><span lang="de">Schlüssel, Werkzeuge, Admin-Seiten</span></div>
+          <div><b>Overleaf</b><br><span lang="en">the official image, unchanged</span><span lang="de">das offizielle Image, unverändert</span></div>
+        </div>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><span lang="en">Get the code onto the server.</span><span lang="de">Hol den Code auf den Server.</span>
+        <div class="cmd"><pre>git clone https://github.com/Kostic86/overleaf-mcp.git /srv/overleaf-mcp</pre></div></li>
+      <li><span lang="en">Run the install script. It asks before every restart and keeps a copy of your settings. The first time, everybody is logged out once.</span><span lang="de">Starte das Installationsskript. Es fragt vor jedem Neustart nach und sichert deine Einstellungen. Beim ersten Mal werden alle einmal abgemeldet.</span>
+        <div class="cmd"><pre>sudo /srv/overleaf-mcp/deploy/install.sh /srv/overleaf-toolkit \
+  --email you@example.org --public-url https://tex.example.org \
+  --token-in-path --backup-dir /var/backups/overleaf</pre></div></li>
+      <li><span lang="en">Add one line to your proxy, here for Caddy.</span><span lang="de">Ergänze eine Zeile in deinem Proxy, hier für Caddy.</span>
+        <div class="cmd"><pre>reverse_proxy /mcp* 127.0.0.1:8090</pre></div></li>
+    </ol>
+    <p class="lead" lang="en">Then everybody creates their own key at <code>/mcp/keys</code>. The <a href="https://github.com/Kostic86/overleaf-mcp#installation">full guide</a> covers nginx, updates and all settings.</p>
+    <p class="lead" lang="de">Danach erstellt sich jede Person unter <code>/mcp/keys</code> ihren eigenen Schlüssel. Die <a href="https://github.com/Kostic86/overleaf-mcp/blob/main/README.de.md#installation">ganze Anleitung</a> beschreibt auch nginx, Updates und alle Einstellungen.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span lang="en">Before you decide</span><span lang="de">Gut zu wissen, bevor du dich entscheidest</span></h2>
+    <ul class="honest">
+      <li><span lang="en">What an assistant reads goes to the company that runs it, for example Anthropic or OpenAI. The server itself sends your texts nowhere.</span><span lang="de">Was ein Assistent liest, geht an den Anbieter dahinter, zum Beispiel Anthropic oder OpenAI. Der Server selbst schickt deine Texte nirgendwohin.</span></li>
+      <li><span lang="en">A key is as good as a password. On claude.ai and ChatGPT it is part of the address, so don't share that address.</span><span lang="de">Ein Schlüssel ist so viel wert wie ein Passwort. In claude.ai und ChatGPT steckt er in der Adresse, gib sie also nicht weiter.</span></li>
+      <li><span lang="en">Comments and track changes stay part of Overleaf Server Pro. Assistants can leave notes in the project chat instead.</span><span lang="de">Kommentare und Änderungsverfolgung gehören weiterhin zu Overleaf Server Pro. Assistenten können stattdessen Notizen im Projekt-Chat hinterlassen.</span></li>
+      <li><span lang="en">It uses internal interfaces of Overleaf, which an update may change. The self-check tells you.</span><span lang="de">Es nutzt interne Schnittstellen von Overleaf, die sich mit einem Update ändern können. Der Selbsttest zeigt es dir.</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="field">
+  <div class="wrap">
+    <p><span lang="en">Free software under the</span><span lang="de">Freie Software unter der</span> <a href="https://github.com/Kostic86/overleaf-mcp/blob/main/LICENSE">AGPL-3.0</a> · <a href="https://github.com/Kostic86/overleaf-mcp"><span lang="en">Source code</span><span lang="de">Quellcode</span></a> · <a href="https://github.com/Kostic86/overleaf-mcp/blob/main/CHANGELOG.md"><span lang="en">Changes</span><span lang="de">Änderungen</span></a> · <a href="https://github.com/Kostic86/overleaf-mcp/issues"><span lang="en">Report a problem</span><span lang="de">Problem melden</span></a></p>
+    <p class="small"><span lang="en">Unofficial: not affiliated with or endorsed by Overleaf. “Overleaf” is a trademark of Digital Science. This page sets no cookies and loads nothing from other sites.</span><span lang="de">Inoffiziell: nicht mit Overleaf verbunden und nicht von Overleaf unterstützt. „Overleaf“ ist eine Marke von Digital Science. Diese Seite setzt keine Cookies und lädt nichts von anderen Seiten.</span></p>
+  </div>
+</footer>
+
+<script>
+{
+  const root = document.documentElement
+  const $ = id => document.getElementById(id)
+  const both = (en, de) => `<span lang="en">${en}</span><span lang="de">${de}</span>`
+
+  $('lang').onclick = () => {
+    root.lang = root.lang === 'de' ? 'en' : 'de'
+    try { localStorage.setItem('lang', root.lang) } catch (e) {}
+  }
+
+  for (const box of document.querySelectorAll('.cmd')) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.innerHTML = both('Copy', 'Kopieren')
+    button.onclick = async () => {
+      await navigator.clipboard.writeText(box.querySelector('pre').textContent)
+      button.innerHTML = both('Copied', 'Kopiert')
+      setTimeout(() => { button.innerHTML = both('Copy', 'Kopieren') }, 1600)
+    }
+    box.append(button)
+  }
+
+  // The page shows the finished edit; the script plays how it got there
+  const before = ['In this paper we will try to show that wheat', 'yields rise with rain, as Figure \\ref{fig:yeild} shows.']
+  const after = ['We show that wheat yields rise with rainfall', '(Figure~\\ref{fig:yield}).']
+  const lines = [$('l1'), $('l2')]
+  const show = (el, text) => { el.innerHTML = text.replace(/\\[a-z]+/g, '<i>$&</i>') || '&#8203;' }
+  let run = 0
+  async function play() {
+    const mine = ++run
+    const wait = ms => new Promise((ok, stop) => setTimeout(() => (mine === run ? ok() : stop()), ms))
+    lines.forEach((el, i) => { show(el, before[i]); el.className = '' })
+    $('out').innerHTML = 'In this paper we will try to show that wheat yields rise with rain, as Figure <b>??</b> shows.'
+    $('state').innerHTML = both('1 warning: undefined reference', '1 Warnung: Verweis ins Leere')
+    try {
+      await wait(1500)
+      $('state').innerHTML = both('Claude is editing', 'Claude schreibt')
+      for (const [i, el] of lines.entries()) {
+        el.className = 'on'
+        for (let n = before[i].length; n >= 0; n -= 3) { show(el, before[i].slice(0, n)); await wait(16) }
+        for (let n = 1; n <= after[i].length; n++) { show(el, after[i].slice(0, n)); await wait(34) }
+        await wait(260)
+        el.className = ''
+      }
+      $('state').innerHTML = both('Compiling', 'Kompiliert gerade')
+      await wait(1000)
+      $('out').textContent = 'We show that wheat yields rise with rainfall (Figure 1).'
+      $('state').innerHTML = both('Compiled, no errors', 'Kompiliert, keine Fehler')
+    } catch (e) { /* started again */ }
+  }
+  $('again').hidden = false
+  $('again').onclick = play
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play()
+}
+</script>
+</body>
+</html>
