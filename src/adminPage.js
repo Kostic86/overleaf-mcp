@@ -29,7 +29,8 @@ import { neverLoggedIn } from './overleaf.js'
 import { ADMIN_ACTIONS } from './adminLog.js'
 import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
-import { THEME_SCRIPT, THEME_STYLE, themeButton, themeHead } from './theme.js'
+import { THEME_SCRIPT, THEME_STYLE, themeHead } from './theme.js'
+import { HEADER_STYLE, pageHeader } from './header.js'
 import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
@@ -40,6 +41,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 // Extra pages (status, backups) register here so the menu shows them
 const extraNav = []
 let footerUrl = DEFAULT_SOURCE_URL
+let keysOffered = true
 export function addAdminNavItem(item) {
   extraNav.push(item)
 }
@@ -134,11 +136,6 @@ function sendCsv(res, name, csv) {
 const STYLE = `
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-  header { background: var(--header); color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-  header a { color: #fff; }
-  header nav { display: flex; gap: 4px; flex-wrap: wrap; }
-  header nav a { text-decoration: none; padding: 4px 10px; border-radius: 6px; }
-  header nav a[aria-current=page] { background: rgba(255,255,255,.16); }
   main { max-width: 1240px; margin: 0 auto; padding: 24px; }
   footer.source { max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; color: var(--muted); font-size: 13px; }
   footer.source a { color: inherit; }
@@ -270,17 +267,12 @@ const TABLE_SCRIPT = `
 `
 
 export function layout({ title, admin, nonce, active, body }) {
-  const nav = [
+  const sections = [
     { key: 'users', href: `${BASE}/users`, label: N('Nutzer') },
     { key: 'projects', href: `${BASE}/projects`, label: N('Projekte') },
     { key: 'usage', href: `${BASE}/usage`, label: N('KI-Nutzung') },
     ...extraNav,
-  ]
-    .map(
-      item =>
-        `<a href="${item.href}"${item.key === active ? ' aria-current="page"' : ''}>${escapeHtml(t(item.label))}</a>`
-    )
-    .join('')
+  ].map(item => ({ href: item.href, label: t(item.label), current: item.key === active }))
   return `<!DOCTYPE html>
 <html lang="${lang()}" data-copied="${escapeHtml(t('Kopiert'))}" data-count="${escapeHtml(t('{n} von {total}'))}">
 <head>
@@ -290,14 +282,10 @@ export function layout({ title, admin, nonce, active, body }) {
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)} · ${t('Overleaf-Verwaltung')}</title>
 ${themeHead(nonce)}
-<style nonce="${nonce}">${THEME_STYLE}${STYLE}</style>
+<style nonce="${nonce}">${THEME_STYLE}${HEADER_STYLE}${STYLE}</style>
 </head>
 <body>
-<header>
-  <strong>${t('Overleaf · Verwaltung')}</strong>
-  <nav aria-label="${t('Verwaltung')}">${nav}</nav>
-  <span>${escapeHtml(displayName(admin))} · <a href="/admin">Manage Site</a> · <a href="/admin/register">${t('Nutzer registrieren')}</a> · <a href="/project">${t('Zurück zu Overleaf')}</a> · ${themeButton()}</span>
-</header>
+${pageHeader({ area: 'admin', name: displayName(admin), keys: keysOffered, admin: true, sections })}
 <main>
 ${body}
 </main>
@@ -390,6 +378,7 @@ export function renderUsersPage({ config, admin, rows, nonce, now = new Date() }
         <option value="admin">${t('Admins')}</option>
         <option value="mcp">${t('Mit MCP-Schlüssel')}</option>
       </select>
+      <a class="button" href="/admin/register">${t('Nutzer registrieren')}</a>
       <a class="button" href="${BASE}/users.csv">${t('CSV herunterladen')}</a>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
@@ -795,6 +784,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, admin
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
   footerUrl = config.sourceUrl || DEFAULT_SOURCE_URL
+  keysOffered = config.userKeys !== false
 
   // Every route needs a logged-in Overleaf admin
   router.use(async (req, res, next) => {
