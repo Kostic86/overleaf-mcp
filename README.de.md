@@ -37,7 +37,8 @@ Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
 | `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
 | `create_upload_link` | 15 Minuten gültiger Link, an den der Client eine Binärdatei per `curl --upload-file` schickt (kein Base64 durch das Modell) |
 | `delete_file` | Datei oder Ordner löschen |
-| `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` |
+| `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` oder aus einer Vorlage |
+| `list_templates` | Vorlagen, die die Admins anbieten (siehe [Verwaltung](#verwaltung-für-admins)) |
 | `trash_project` | Projekt in den eigenen Overleaf-Papierkorb verschieben (wiederherstellbar) |
 | `restore_project` | Projekt aus dem Papierkorb zurückholen |
 | `set_main_document` | Hauptdokument festlegen |
@@ -297,6 +298,11 @@ nur in Server Pro. Der MCP-Server bringt deshalb unter
   (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
   Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist,
   und ob es eine neuere Overleaf-Version gibt, mit Release-Notes.
+- **Vorlagen** (`/mcp/admin/templates`): Projekte als Vorlagen anbieten, etwa
+  für Abschlussarbeiten, Paper oder Briefe. Alle Nutzer können ihren
+  Assistenten daraus ein Projekt anlegen lassen, auch ohne Zugriff auf das
+  Vorlagenprojekt; dessen Inhalt ist damit für alle lesbar. Änderungen am
+  Projekt gelten für neue Kopien.
 - **Admin-Protokoll** (`/mcp/admin/log`): wer wann wem Admin-Rechte gegeben
   oder entzogen, Schlüssel widerrufen oder Links zum Passwortsetzen erzeugt
   hat, durchsuchbar.
@@ -348,6 +354,36 @@ ist danach der vollständige Test, der ein Testprojekt anlegt und bearbeitet:
 ```bash
 docker exec -e MCP_URL=http://127.0.0.1:8090/mcp overleaf-mcp node scripts/smoke-test.mjs
 ```
+
+### Benachrichtigungen
+
+Der Server kann sich melden, wenn ein Backup fehlgeschlagen oder älter als 36
+Stunden ist, ein Dienst ausfällt, der Selbsttest scheitert, ein Datenträger zu
+über 90 % voll ist oder es ein neues Overleaf gibt. Dafür eine oder mehrere
+dieser Zeilen in `config/overleaf-mcp.env` eintragen:
+
+- **ntfy** (Push aufs Handy): die App [ntfy](https://ntfy.sh) installieren, dort
+  ein Thema mit langem, nicht erratbarem Namen abonnieren (wer ihn kennt, kann
+  mitlesen) und `NOTIFY_NTFY=https://ntfy.sh/<thema>` setzen.
+  `NOTIFY_NTFY_TOKEN` ist für geschützte Themen oder einen eigenen ntfy-Server.
+- **E-Mail:** `NOTIFY_EMAIL=du@example.org` (mehrere mit Komma), dazu die Zeilen
+  `OVERLEAF_EMAIL_FROM_ADDRESS` und `OVERLEAF_EMAIL_SMTP_…`, die du aus
+  `config/variables.env` von Overleaf kopieren kannst. Schlüssel für Amazon SES
+  gehen hier nicht, dessen SMTP-Zugang schon.
+- **Webhook** für Slack, Mattermost oder Discord: `NOTIFY_WEBHOOK=https://…`
+
+Mit `NOTIFY_LANGUAGE=de` kommen die Nachrichten auf Deutsch. Danach im
+Toolkit-Ordner den Container neu anlegen:
+
+```bash
+bin/docker-compose up -d --force-recreate overleaf-mcp
+```
+
+Die Statusseite zeigt, was eingerichtet ist, und verschickt eine
+Testnachricht. Gemeldet werden Probleme, die etwa 5 Minuten bestehen, dann alle
+3 Tage wieder und einmal, wenn sie behoben sind. Dass der ganze Server
+ausgefallen ist, kann er nicht melden; dafür hilft ein Dienst von außen, der
+`https://tex.example.org/mcp/health` abfragt.
 
 ## Backups
 

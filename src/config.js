@@ -10,6 +10,7 @@ function required(name) {
 
 import { sourceUrl } from './source.js'
 import { languageSetting } from './i18n.js'
+import { notifySettings } from './notify.js'
 
 function trimSlash(url) {
   return url.replace(/\/+$/, '')
@@ -72,6 +73,10 @@ export function loadConfig() {
     // can take references from their libraries
     zotero: process.env.ZOTERO !== 'false',
     zoteroUrl: trimSlash(process.env.ZOTERO_API_URL || 'https://api.zotero.org'),
+    // Where to tell admins about problems (NOTIFY_EMAIL, NOTIFY_NTFY,
+    // NOTIFY_WEBHOOK) and in which language: de or en
+    notify: notifySettings(process.env),
+    notifyLanguage: [languageSetting(process.env.NOTIFY_LANGUAGE), languageSetting(process.env.UI_LANGUAGE), 'en'].find(l => l !== 'auto'),
     // Time zone for dates on the /mcp/keys page
     displayTimeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Berlin',
 

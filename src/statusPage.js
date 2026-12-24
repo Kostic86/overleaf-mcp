@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import { escapeHtml, formatDate, sendPage } from './keysPage.js'
 import { BASE, addAdminNavItem, formToken, formatBytes, layout, tile } from './adminPage.js'
-import { backupDate, backupWarnings } from './status.js'
+import { backupDate, backupProblems } from './status.js'
 import { t, N } from './i18n.js'
 import { UPGRADE_GUIDE, updateInfo } from './updates.js'
 
@@ -41,15 +41,15 @@ function versionLabel(v) {
   return v?.migrationDate ? t('Datenbankstand {date}', { date: v.migrationDate }) : '?'
 }
 
-/** Notices at the top of the page; empty when all is well. */
-export function statusWarnings(s, now = new Date()) {
-  const warnings = []
-  const down = s.services.filter(x => !x.ok)
-  if (down.length) warnings.push(t('Nicht erreichbar: {names}', { names: down.map(x => t(x.name)).join(', ') }))
-  if (s.mongo.error) warnings.push(`MongoDB: ${s.mongo.error}`)
-  if (s.redis.error) warnings.push(`Redis: ${s.redis.error}`)
-  if (s.tex.error) warnings.push(t('Testdokument kompiliert nicht: {error}', { error: t(s.tex.error) }))
-  if (s.selfcheck && !s.selfcheck.ok) warnings.push(t('Der letzte Selbsttest ist fehlgeschlagen, Details unten.'))
+/** What is wrong: [{ id, text }]; empty when all is well. The ids stay the same between checks. */
+export function statusProblems(s, now = new Date()) {
+  const problems = []
+  const add = (id, text) => problems.push({ id, text })
+  for (const x of s.services) if (!x.ok) add(`service:${x.key || x.name}`, t('Nicht erreichbar: {names}', { names: t(x.name) }))
+  if (s.mongo.error) add('mongo', `MongoDB: ${s.mongo.error}`)
+  if (s.redis.error) add('redis', `Redis: ${s.redis.error}`)
+  if (s.tex.error) add('tex', t('Testdokument kompiliert nicht: {error}', { error: t(s.tex.error) }))
+  if (s.selfcheck && !s.selfcheck.ok) add('selfcheck', t('Der letzte Selbsttest ist fehlgeschlagen, Details unten.'))
   if (s.version?.previous) {
     const passedSince = s.passed && new Date(s.passed.at) >= new Date(s.version.since)
     if (!passedSince) {
@@ -59,17 +59,57 @@ export function statusWarnings(s, now = new Date()) {
         from = s.version.previous.fingerprint
         to = s.version.fingerprint
       }
-      warnings.push(t('Overleaf wurde aktualisiert ({from} → {to}) und der Selbsttest ist seitdem noch nicht bestanden.', { from, to }))
+      add('untested-version', t('Overleaf wurde aktualisiert ({from} → {to}) und der Selbsttest ist seitdem noch nicht bestanden.', { from, to }))
     }
   }
   for (const d of s.disks) {
-    if (d.totalBytes && 1 - d.freeBytes / d.totalBytes >= DISK_WARN) warnings.push(t('{name}: über 90 % belegt.', { name: t(d.label) }))
+    if (d.totalBytes && 1 - d.freeBytes / d.totalBytes >= DISK_WARN) add(`disk:${d.path}`, t('{name}: über 90 % belegt.', { name: t(d.label) }))
   }
   const m = s.mongo.value
-  if (m?.fsTotalBytes && m.fsUsedBytes / m.fsTotalBytes >= DISK_WARN) warnings.push(t('Datenträger der Datenbank: über 90 % belegt.'))
-  if (s.backups.missing) warnings.push(t('Keine Backups eingerichtet (oder der Backup-Ordner ist nicht eingebunden).'))
-  warnings.push(...backupWarnings(s.backups, now))
-  return warnings
+  if (m?.fsTotalBytes && m.fsUsedBytes / m.fsTotalBytes >= DISK_WARN) add('disk:mongo', t('Datenträger der Datenbank: über 90 % belegt.'))
+  if (s.backups.missing) add('no-backups', t('Keine Backups eingerichtet (oder der Backup-Ordner ist nicht eingebunden).'))
+  problems.push(...backupProblems(s.backups, now))
+  return problems
+}
+
+/** Notices at the top of the page; services that are down share one. */
+export function statusWarnings(s, now = new Date()) {
+  const down = s.services.filter(x => !x.ok)
+  const rest = statusProblems(s, now).filter(p => !p.id.startsWith('service:')).map(p => p.text)
+  return down.length ? [t('Nicht erreichbar: {names}', { names: down.map(x => t(x.name)).join(', ') }), ...rest] : rest
+}
+
+/** What notifications are about: not that backups were never set up. */
+export async function problemsToReport(status, now = new Date()) {
+  const s = await status.vitals()
+  return statusProblems(s, now)
+    .filter(p => p.id !== 'no-backups')
+    .map(p => {
+      if (p.id !== 'selfcheck') return p
+      const failed = (s.selfcheck.checks || []).filter(c => !c.ok).map(c => checkName(c.name))
+      return { ...p, text: t('Der Selbsttest ist fehlgeschlagen: {names}', { names: failed.join(', ') || '?' }) }
+    })
+}
+
+/** Section about the notifications, with a test button. */
+function notifySection(notify, date, token) {
+  if (!notify.channels.length) {
+    return `<section id="notify"><h2>${t('Benachrichtigungen')}</h2>
+    <p>${t('Nicht eingerichtet. Der Server kann sich per E-Mail, ntfy (Push aufs Handy) oder Webhook melden, wenn ein Backup fehlschlägt, ein Dienst ausfällt, der Selbsttest scheitert oder der Speicherplatz knapp wird. Wie das geht, steht in der README unter „Benachrichtigungen“.')}</p>
+  </section>`
+  }
+  return `<section id="notify"><h2>${t('Benachrichtigungen')}</h2>
+    <dl class="facts">
+      ${notify.channels.map(c => `<dt>${escapeHtml(t(c.name))}</dt><dd>${escapeHtml(c.target)}</dd>`).join('')}
+      <dt>${t('Zuletzt gesendet')}</dt><dd>${date(notify.lastSentAt)}</dd>
+      ${notify.lastError ? `<dt>${t('Letzter Fehler')}</dt><dd><span class="badge err">${t('Fehler')}</span> ${date(notify.lastErrorAt)} <span class="small">${escapeHtml(notify.lastError)}</span></dd>` : ''}
+    </dl>
+    <form method="post" action="${BASE}/status/notify-test" class="tools mt">
+      <input type="hidden" name="form_token" value="${token}">
+      <button type="submit">${t('Testnachricht senden')}</button>
+    </form>
+    <p class="small muted">${t('Der Server meldet Probleme, die länger als etwa 5 Minuten bestehen, erinnert alle 3 Tage und sagt Bescheid, wenn sie behoben sind. Fällt der ganze Server aus, kann er nichts melden: Dafür hilft ein Dienst von außen, der <code>/mcp/health</code> abfragt.')}</p>
+  </section>`
 }
 
 /** Notice that there is a newer Overleaf, or ''. */
@@ -86,7 +126,7 @@ export function updateNotice(installed, latest) {
     </ul></div>`
 }
 
-export function renderStatusPage({ config, admin, s, nonce, message, now = new Date() }) {
+export function renderStatusPage({ config, admin, s, nonce, message, error, notify = null, now = new Date() }) {
   const date = d => escapeHtml(d ? formatDate(d, config) : '–')
   const token = formToken(config, admin._id)
   const warnings = statusWarnings(s, now)
@@ -200,6 +240,7 @@ export function renderStatusPage({ config, admin, s, nonce, message, now = new D
     active: 'status',
     body: `<h1>${t('System')}</h1>
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
+  ${error ? `<div class="notice err">${escapeHtml(error)}</div>` : ''}
   ${notice}
   ${updateNotice(ov.version, s.latest)}
   ${tiles}
@@ -207,7 +248,8 @@ export function renderStatusPage({ config, admin, s, nonce, message, now = new D
   ${services}
   ${selfcheck}
   ${disks}
-  ${renderBackups(s.backups, date)}`,
+  ${renderBackups(s.backups, date)}
+  ${notify ? notifySection(notify, date, token) : ''}`,
   })
 }
 
@@ -254,13 +296,17 @@ function renderBackups(b, date) {
 }
 
 /** Routes for adminRouter's extraRoutes. */
-export function statusRoutes({ config, status }) {
+export function statusRoutes({ config, status, notifier }) {
   return (router, { checkForm }) => {
-    router.get('/status', async (req, res) => {
+    async function show(req, res, extra = {}) {
       const nonce = randomBytes(16).toString('base64')
-      const s = await status.snapshot()
-      const message = req.query.done === 'selfcheck' ? t('Selbsttest ausgeführt.') : null
-      sendPage(res, renderStatusPage({ config, admin: req.admin, s, nonce, message }), nonce)
+      const [s, notify] = await Promise.all([status.snapshot(), notifier.info()])
+      sendPage(res, renderStatusPage({ config, admin: req.admin, s, notify, nonce, ...extra }), nonce)
+    }
+
+    router.get('/status', async (req, res) => {
+      const messages = { selfcheck: t('Selbsttest ausgeführt.'), notified: t('Testnachricht gesendet.') }
+      await show(req, res, { message: messages[req.query.done] })
     })
 
     router.post('/status/selfcheck', async (req, res) => {
@@ -269,6 +315,13 @@ export function statusRoutes({ config, status }) {
       await Promise.all([status.selfCheck({ trigger: 'manual' }), config.updateCheck && status.checkForUpdate()])
       console.log(`Admin ${req.admin.email} ran the self-check`)
       res.redirect(303, `${BASE}/status?done=selfcheck`)
+    })
+
+    router.post('/status/notify-test', async (req, res) => {
+      if (!checkForm(req, res)) return
+      const errors = notifier.enabled ? await notifier.test() : []
+      if (errors.length) return show(req, res, { error: t('Nicht gesendet: {error}', { error: errors.join('; ') }) })
+      res.redirect(303, `${BASE}/status?done=notified`)
     })
   }
 }

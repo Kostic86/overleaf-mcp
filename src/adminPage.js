@@ -153,7 +153,7 @@ const STYLE = `
   .tile .value { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tile .label { color: var(--muted); font-size: 13px; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-  input[type=search], select, .button, button { font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); }
+  input[type=search], input[type=text], select, .button, button { font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); }
   input[type=search] { flex: 1; min-width: 220px; }
   .button { text-decoration: none; display: inline-block; }
   button { cursor: pointer; }
@@ -202,6 +202,11 @@ const STYLE = `
   .action { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 16px; }
   .action:first-child { border-top: 0; padding-top: 0; }
   .action p { margin: 0; max-width: 720px; }
+  form.stack { display: grid; gap: 10px; max-width: 720px; margin-bottom: 10px; }
+  form.stack label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+  form.stack input { font-weight: 400; }
+  form.stack button { justify-self: start; }
+  form.stack p { margin: 0; }
   form.inline { display: inline; margin: 0; }
 `
 

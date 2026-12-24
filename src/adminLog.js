@@ -12,6 +12,8 @@ export const ADMIN_ACTIONS = {
   'key-revoked': N('MCP-Schlüssel widerrufen'),
   'keys-revoked': N('Alle MCP-Schlüssel widerrufen'),
   'password-link': N('Link zum Passwortsetzen erzeugt'),
+  'template-added': N('Vorlage hinzugefügt'),
+  'template-removed': N('Vorlage entfernt'),
 }
 
 export class AdminLog {

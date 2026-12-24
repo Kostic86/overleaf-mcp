@@ -4,7 +4,7 @@
 
 import { readFile, statfs } from 'node:fs/promises'
 import { t, N } from './i18n.js'
-import { fetchLatestVersion } from './updates.js'
+import { fetchLatestVersion, updateInfo } from './updates.js'
 
 const TEXLIVE_CACHE_MS = 60 * 60 * 1000
 // Compile folder for the test document. Overleaf serves output files only
@@ -60,24 +60,29 @@ export function migrationDate(name) {
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null
 }
 
-/** Warnings about the backups, from status.json of deploy/backup.sh. */
-export function backupWarnings(backups, now = new Date(), maxAgeHours = 36) {
+/** Problems with the backups, from status.json of deploy/backup.sh: [{ id, text }]. */
+export function backupProblems(backups, now = new Date(), maxAgeHours = 36) {
   if (!backups || backups.missing) return []
-  const warnings = []
+  const problems = []
   if (backups.lastRun?.status === 'failed') {
-    warnings.push(t('Das letzte Backup ist fehlgeschlagen: {error}', { error: backups.lastRun.error || t('unbekannter Fehler') }))
+    problems.push({
+      id: 'backup-failed',
+      text: t('Das letzte Backup ist fehlgeschlagen: {error}', { error: backups.lastRun.error || t('unbekannter Fehler') }),
+    })
   }
   const newest = backups.backups?.[0]
   if (!newest) {
-    warnings.push(t('Es gibt noch kein vollständiges Backup.'))
+    problems.push({ id: 'backup-none', text: t('Es gibt noch kein vollständiges Backup.') })
   } else {
     const at = newest.startedAt ? new Date(newest.startedAt) : backupDate(newest.name)
     if (at && now - at > maxAgeHours * 3600 * 1000) {
-      warnings.push(t('Das neueste Backup ist älter als {hours} Stunden.', { hours: maxAgeHours }))
+      problems.push({ id: 'backup-old', text: t('Das neueste Backup ist älter als {hours} Stunden.', { hours: maxAgeHours }) })
     }
   }
-  return warnings
+  return problems
 }
+
+export const backupWarnings = (...args) => backupProblems(...args).map(p => p.text)
 
 /** Local time encoded in a backup folder name (YYYY-MM-DD_HHMMSS). */
 export function backupDate(name) {
@@ -386,6 +391,34 @@ export class StatusService {
     this.updateTimers?.forEach(clearInterval)
     clearTimeout(this.startTimer)
     clearInterval(this.interval)
+  }
+
+  /**
+   * What the notifications look at, every few minutes: like snapshot(), but
+   * without compiling (the self-check does that) and with a broken database
+   * reported instead of thrown.
+   */
+  async vitals() {
+    const orNull = promise => promise.catch(() => null)
+    const [services, mongo, redis, disks, backups] = await Promise.all([
+      this.services(),
+      this.mongo().then(value => ({ value }), err => ({ error: err.message })),
+      this.redis().then(value => ({ value }), err => ({ error: err.message })),
+      this.disks(),
+      this.backups(),
+    ])
+    const [selfcheck, passed, version] = mongo.error
+      ? [null, null, null]
+      : await Promise.all(['selfcheck', 'selfcheck-passed', 'version'].map(_id => orNull(this.collection.findOne({ _id }))))
+    return { services, mongo, redis, tex: {}, disks, backups, selfcheck, passed, version }
+  }
+
+  /** The newer Overleaf version, or null. */
+  async newerVersion() {
+    if (!this.config.updateCheck) return null
+    const [installed, latest] = await Promise.all([this.overleafVersion(), this.collection.findOne({ _id: 'latest' })])
+    const update = updateInfo(installed.version, latest?.version)
+    return update?.available ? update.latest : null
   }
 
   /** Everything the page needs. Parts that fail are reported, not thrown. */
