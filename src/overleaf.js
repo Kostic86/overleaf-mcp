@@ -37,7 +37,7 @@ const ACCESS_FIELDS = [
   ['tokenAccessReadOnly_refs', 'readOnly'],
 ]
 
-const WRITE_LEVELS = new Set(['owner', 'readAndWrite'])
+export const WRITE_LEVELS = new Set(['owner', 'readAndWrite'])
 
 // Password links made on the admin page are valid this long, like the ones
 // Overleaf sends from /admin/register

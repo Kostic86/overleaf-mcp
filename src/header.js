@@ -38,7 +38,8 @@ export const HEADER_STYLE = `
     header .who { display: none; }
     header .bar button.theme { margin-left: auto; }
     header .switch { order: 1; flex: 1 0 100%; }
-    header .switch a { flex: 1; justify-content: center; }
+    header .switch a { flex: 1 1 auto; justify-content: center; text-align: center; padding-inline: 8px; }
+    header .switch, header .switch a { min-width: 0; }
     header .sections { gap: 0; padding-inline: 6px; }
     header .sections a { padding: 8px 10px 6px; }
     header .sections .out { margin-left: 0; }
@@ -47,29 +48,39 @@ export const HEADER_STYLE = `
 
 const BACK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 10l5 6M3 10h14"/></svg>'
 
+/** The areas this server offers a person: { tools, keys, admin }. */
+export function offeredAreas(config, user) {
+  return {
+    tools: config.webTools !== false,
+    keys: config.userKeys !== false,
+    admin: Boolean(user.isAdmin) && config.adminPage !== false,
+  }
+}
+
 /**
- * area: 'keys' or 'admin', the page being shown. keys and admin say whether
- * there are links to them. sections: [{ href, label, current }] of the admin
- * pages, with translated labels.
+ * area: 'tools', 'keys' or 'admin', the page being shown; areas: see
+ * offeredAreas. sections: [{ href, label, current }] of the area, with
+ * translated labels.
  */
-export function pageHeader({ area, name, keys = true, admin = false, sections = [] }) {
+export function pageHeader({ area, name, areas, sections = [] }) {
   const tab = (href, label, current) => `<a href="${href}"${current ? ' aria-current="page"' : ''}>${label}</a>`
-  // The switch only makes sense with two places to go
-  const both = keys && admin
+  const tabs = [
+    areas.tools && tab('/mcp/tools', t('Werkzeuge'), area === 'tools'),
+    areas.keys && tab('/mcp/keys', t('Meine Schlüssel'), area === 'keys'),
+    areas.admin && tab('/mcp/admin/users', t('Verwaltung'), area === 'admin'),
+  ].filter(Boolean)
   return `<header>
   <div class="bar">
     <a href="/project">${BACK}${t('Zu Overleaf')}</a>
-    ${
-      both
-        ? `<nav class="switch" aria-label="${t('Bereich')}">${tab('/mcp/keys', t('Meine Schlüssel'), area === 'keys')}${tab('/mcp/admin/users', t('Verwaltung'), area === 'admin')}</nav>`
-        : ''
-    }
+    ${tabs.length > 1 ? `<nav class="switch" aria-label="${t('Bereich')}">${tabs.join('')}</nav>` : ''}
     <span class="who">${escapeHtml(name)}</span>
     ${themeButton()}
   </div>
   ${
     sections.length
-      ? `<div class="rows"><nav class="sections" aria-label="${t('Verwaltung')}">${sections.map(s => tab(s.href, escapeHtml(s.label), s.current)).join('')}<a class="out" href="/admin" title="${t('Overleafs eigene Admin-Seite')}">Manage Site</a></nav></div>`
+      ? `<div class="rows"><nav class="sections" aria-label="${t('Seiten')}">${sections.map(s => tab(escapeHtml(s.href), escapeHtml(s.label), s.current)).join('')}${
+          area === 'admin' ? `<a class="out" href="/admin" title="${t('Overleafs eigene Admin-Seite')}">Manage Site</a>` : ''
+        }</nav></div>`
       : ''
   }
 </header>`

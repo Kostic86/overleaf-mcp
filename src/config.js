@@ -51,6 +51,8 @@ export function loadConfig() {
     // Let everybody with an Overleaf account create personal keys at
     // /mcp/keys. Each key acts as the user who created it.
     userKeys: process.env.USER_KEYS !== 'false',
+    // Checks, Zotero import and templates in the browser at /mcp/tools
+    webTools: process.env.WEB_TOOLS !== 'false',
     // Page at /mcp/admin/users listing all Overleaf accounts, for Overleaf
     // admins only
     adminPage: process.env.ADMIN_PAGE !== 'false',

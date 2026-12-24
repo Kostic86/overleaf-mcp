@@ -48,7 +48,7 @@ export function renderTemplatesPage({ config, admin, templates, owners = new Map
     body: `<h1>${t('Vorlagen')}</h1>
   ${message ? `<div class="notice ok">${escapeHtml(message)}</div>` : ''}
   ${error ? `<div class="notice err">${escapeHtml(error)}</div>` : ''}
-  <p class="muted">${t('Vorlagen sind normale Projekte, etwa für Abschlussarbeiten, Paper oder Briefe. Alle Nutzer können ihren Assistenten bitten, ein neues Projekt daraus anzulegen: „Leg ein Projekt aus der Vorlage Abschlussarbeit an.“ Änderst du das Projekt, bekommen neue Kopien den neuen Stand.')}</p>
+  <p class="muted">${t('Vorlagen sind normale Projekte, etwa für Abschlussarbeiten, Paper oder Briefe. Alle Nutzer können unter „Werkzeuge“ ein neues Projekt daraus anlegen oder ihren Assistenten darum bitten: „Leg ein Projekt aus der Vorlage Abschlussarbeit an.“ Änderst du das Projekt, bekommen neue Kopien den neuen Stand.')}</p>
   ${cards || `<section><p class="muted">${t('Noch keine Vorlagen.')}</p></section>`}
   <section>
     <h2>${t('Vorlage hinzufügen')}</h2>

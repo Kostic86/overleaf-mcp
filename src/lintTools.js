@@ -26,6 +26,12 @@ export function lintReport(findings) {
   }))
 }
 
+export async function lintProject(overleaf, project, options = {}) {
+  const files = await readDocs(overleaf, project, (p, type) => type === 'doc' && isLatexPath(p))
+  const paths = overleaf.tree(project).filter(e => e.type !== 'folder').map(e => e.path)
+  return { files, findings: lintLatex(files, { paths, mainPath: overleaf.rootDocPath(project), ...options }) }
+}
+
 export function registerLintTools(server, overleaf) {
   server.registerTool(
     'lint_latex',
@@ -46,10 +52,8 @@ export function registerLintTools(server, overleaf) {
     handle(async ({ project: ref, path, severity }) => {
       const project = await overleaf.getProject(ref)
       const only = path ? normalisePath(path) : null
-      const files = await readDocs(overleaf, project, (p, type) => type === 'doc' && isLatexPath(p))
+      const { findings, files } = await lintProject(overleaf, project, { only, severity })
       if (only && !files.some(f => f.path === only)) throw new OverleafError(`No LaTeX document at ${only}`)
-      const paths = overleaf.tree(project).filter(e => e.type !== 'folder').map(e => e.path)
-      const findings = lintLatex(files, { paths, mainPath: overleaf.rootDocPath(project), only, severity })
       return text(findings.length ? lintReport(findings) : `No problems found in ${only || `${files.length} LaTeX file(s)`}`)
     })
   )

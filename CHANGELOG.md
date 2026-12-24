@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- Tools in the browser at `/mcp/tools`, for everybody and without AI: check
+  the bibliography and fill gaps from DOIs, check the LaTeX, add works from
+  Zotero, start a project from a template. `WEB_TOOLS=false` turns it off.
+
 ## 1.5.1
 
 - Clearer bar at the top of all pages: buttons for going to Overleaf, for
