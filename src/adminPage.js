@@ -29,6 +29,7 @@ import { neverLoggedIn } from './overleaf.js'
 import { ADMIN_ACTIONS } from './adminLog.js'
 import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
+import { THEME_SCRIPT, THEME_STYLE, themeButton, themeHead } from './theme.js'
 import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
@@ -131,35 +132,34 @@ function sendCsv(res, name, csv) {
 // -----------------------------------------------------------------------
 
 const STYLE = `
-  :root { --green: #138a07; --green-dark: #0b6a03; --red: #b42318; --amber: #8a5a00; --text: #1b222c; --muted: #5d6879; --line: #d9dde3; --bg: #f4f5f6; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-  header { background: #1b222c; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header { background: var(--header); color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
   header a { color: #fff; }
   header nav { display: flex; gap: 4px; flex-wrap: wrap; }
   header nav a { text-decoration: none; padding: 4px 10px; border-radius: 6px; }
   header nav a[aria-current=page] { background: rgba(255,255,255,.16); }
   main { max-width: 1240px; margin: 0 auto; padding: 24px; }
-  footer.source { max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; color: #5d6879; font-size: 13px; }
+  footer.source { max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; color: var(--muted); font-size: 13px; }
   footer.source a { color: inherit; }
-  section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
   h1 { font-size: 26px; margin: 0 0 16px; }
   h2 { font-size: 18px; margin: 0 0 12px; }
-  a { color: #0b5cad; }
+  a { color: var(--link); }
   .muted, .small { color: var(--muted); }
   .small { font-size: 12px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .tile { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
   .tile .value { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tile .label { color: var(--muted); font-size: 13px; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-  input[type=search], input[type=text], select, .button, button { font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); }
+  input[type=search], input[type=text], select, .button, button { font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
   input[type=search] { flex: 1; min-width: 220px; }
   .button { text-decoration: none; display: inline-block; }
   button { cursor: pointer; }
-  button.primary { background: var(--green); border-color: var(--green); color: #fff; }
-  button.primary:hover { background: var(--green-dark); }
-  button.danger { color: var(--red); border-color: #f1b0aa; }
+  button.primary { background: var(--button); border-color: var(--button); color: #fff; }
+  button.primary:hover { background: var(--button-hover); }
+  button.danger { color: var(--red); border-color: var(--red-line); }
   .count { margin-left: auto; color: var(--muted); font-size: 13px; }
   .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
@@ -170,34 +170,34 @@ const STYLE = `
   th[aria-sort=ascending] button::after { content: " ▲"; }
   th[aria-sort=descending] button::after { content: " ▼"; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tbody tr:hover { background: #fafbfc; }
+  tbody tr:hover { background: var(--hover); }
   .name { font-weight: 600; }
   .email { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid; white-space: nowrap; font-weight: 500; }
-  .badge.active { color: var(--green); border-color: #b7e1b1; background: #f3fbf2; }
-  .badge.never, .badge.warn { color: var(--amber); border-color: #f0d9a8; background: #fff8e6; }
-  .badge.muted { color: var(--muted); border-color: var(--line); background: #f4f5f6; }
-  .badge.admin { color: #fff; background: #1b222c; border-color: #1b222c; }
-  .badge.err { color: var(--red); border-color: #f1b0aa; background: #fdecea; }
+  .badge.active { color: var(--green); border-color: var(--green-line); background: var(--green-bg); }
+  .badge.never, .badge.warn { color: var(--amber); border-color: var(--amber-line); background: var(--amber-bg); }
+  .badge.muted { color: var(--muted); border-color: var(--line); background: var(--bg); }
+  .badge.admin { color: var(--surface); background: var(--text); border-color: var(--text); }
+  .badge.err { color: var(--red); border-color: var(--red-line); background: var(--red-bg); }
   .ok-mark { color: var(--green); font-weight: 600; }
   .err-mark { color: var(--red); font-weight: 600; }
-  tr.failed { background: #fff8f7; }
+  tr.failed { background: var(--red-soft); }
   form.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
   dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; }
   dl.facts dt { color: var(--muted); }
   dl.facts dd { margin: 0; }
   .notice { padding: 10px 14px; border-radius: 6px; margin-bottom: 20px; }
-  .notice.ok { background: #e7f6e5; border: 1px solid #b7e1b1; }
-  .notice.err { background: #fdecea; border: 1px solid #f1b0aa; }
-  .notice.warn { background: #fff8e6; border: 1px solid #f0d9a8; }
-  .notice.update { background: #eaf2fd; border: 1px solid #b5d0f3; }
+  .notice.ok { background: var(--ok-bg); border: 1px solid var(--green-line); }
+  .notice.err { background: var(--red-bg); border: 1px solid var(--red-line); }
+  .notice.warn { background: var(--amber-bg); border: 1px solid var(--amber-line); }
+  .notice.update { background: var(--blue-bg); border: 1px solid var(--blue-line); }
   .notice ul { margin: 4px 0 0; padding-left: 20px; }
   meter { width: 100%; min-width: 120px; }
   .mt { margin-top: 14px; }
-  pre { background: #eef0f2; padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
-  .newlink { border: 2px solid var(--green); background: #f3fbf2; }
+  pre { background: var(--code); padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
+  .newlink { border: 2px solid var(--green); background: var(--green-bg); }
   .copy { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
-  .copy code { flex: 1; padding: 8px 10px; display: block; background: #eef0f2; border-radius: 4px; word-break: break-all; font-size: 13px; }
+  .copy code { flex: 1; padding: 8px 10px; display: block; background: var(--code); border-radius: 4px; word-break: break-all; font-size: 13px; }
   .actions { display: flex; flex-direction: column; gap: 16px; }
   .action { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 16px; }
   .action:first-child { border-top: 0; padding-top: 0; }
@@ -289,19 +289,20 @@ export function layout({ title, admin, nonce, active, body }) {
 <meta name="referrer" content="same-origin">
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)} · ${t('Overleaf-Verwaltung')}</title>
-<style nonce="${nonce}">${STYLE}</style>
+${themeHead(nonce)}
+<style nonce="${nonce}">${THEME_STYLE}${STYLE}</style>
 </head>
 <body>
 <header>
   <strong>${t('Overleaf · Verwaltung')}</strong>
   <nav aria-label="${t('Verwaltung')}">${nav}</nav>
-  <span>${escapeHtml(displayName(admin))} · <a href="/admin">Manage Site</a> · <a href="/admin/register">${t('Nutzer registrieren')}</a> · <a href="/project">${t('Zurück zu Overleaf')}</a></span>
+  <span>${escapeHtml(displayName(admin))} · <a href="/admin">Manage Site</a> · <a href="/admin/register">${t('Nutzer registrieren')}</a> · <a href="/project">${t('Zurück zu Overleaf')}</a> · ${themeButton()}</span>
 </header>
 <main>
 ${body}
 </main>
 ${sourceFooter(footerUrl)}
-<script nonce="${nonce}">${TABLE_SCRIPT}</script>
+<script nonce="${nonce}">${THEME_SCRIPT}${TABLE_SCRIPT}</script>
 </body>
 </html>`
 }

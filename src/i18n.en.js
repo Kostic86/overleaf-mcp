@@ -433,4 +433,6 @@ export const EN = {
   "Testnachricht gesendet.": "Test message sent.",
   "Nicht gesendet: {error}": "Not sent: {error}",
   "Der Selbsttest ist fehlgeschlagen: {names}": "The self-check failed: {names}",
+  "Dunkles Design": "Dark mode",
+  "Helles Design": "Light mode",
 }
