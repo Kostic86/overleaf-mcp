@@ -36,9 +36,9 @@ const SENTENCE_STARTS = new Set(
 const FLOATS = /^(figure|table|wrapfigure|wraptable|sidewaysfigure|sidewaystable|subfigure|subtable)\*?$/
 const DRAWINGS = /^(tikzpicture|tikzcd|pgfpicture|axis|forest|circuitikz|algorithmic|algorithm2e|tabbing)$/
 const OBSOLETE_COMMANDS = {
-  bf: '\\textbf{…} or \\bfseries', it: '\\textit{…} or \\itshape', rm: '\\textrm{…} or \\rmfamily',
-  sf: '\\textsf{…} or \\sffamily', tt: '\\texttt{…} or \\ttfamily', sc: '\\textsc{…} or \\scshape',
-  sl: '\\textsl{…} or \\slshape', centerline: '\\centering', over: '\\frac{…}{…}',
+  bf: '\\textbf{…} / \\bfseries', it: '\\textit{…} / \\itshape', rm: '\\textrm{…} / \\rmfamily',
+  sf: '\\textsf{…} / \\sffamily', tt: '\\texttt{…} / \\ttfamily', sc: '\\textsc{…} / \\scshape',
+  sl: '\\textsl{…} / \\slshape', centerline: '\\centering', over: '\\frac{…}{…}',
 }
 const OBSOLETE_PACKAGES = {
   a4wide: 'geometry', epsfig: 'graphicx', subfigure: 'subcaption', subfig: 'subcaption', times: 'newtxtext',

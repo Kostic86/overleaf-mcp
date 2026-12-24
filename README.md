@@ -253,6 +253,21 @@ project needs. Citation keys pinned in Zotero or by Better BibTeX are kept.
 - The server needs access to `https://api.zotero.org`. `ZOTERO=false` turns
   the integration off.
 
+## Tools in the browser
+
+At `https://tex.example.org/mcp/tools` everybody who is logged in to Overleaf
+can use some of the tools without an assistant, so without AI and its costs:
+
+- **Check bibliography:** citations without an entry, duplicates, missing
+  fields; fills in missing fields from the DOI with one click.
+- **Check LaTeX:** broken references, missing files, obsolete commands,
+  typography.
+- **Zotero:** pick works or a whole collection and add them to a project.
+- **Templates:** start a project from a template.
+
+People see and change only what they may in Overleaf. `WEB_TOOLS=false` turns
+these pages off.
+
 ## Admin pages
 
 The Community Edition has no user or project lists; those are part of Server
@@ -502,6 +517,7 @@ All settings go into `config/overleaf-mcp.env`; see
 | `RATE_LIMIT` | `60` | Tool calls per minute and key, `0` = no limit |
 | `COMPILE_LIMIT` | `10` | Compiles per minute and key, `0` = no limit |
 | `ZOTERO` | `true` | Zotero integration |
+| `WEB_TOOLS` | `true` | Tools in the browser at `/mcp/tools` |
 | `USAGE_LOG_DAYS` | `90` | Days to keep the usage log, `0` = off |
 | `ADMIN_LOG_DAYS` | `365` | Days to keep the admin log, `0` = off |
 | `UPDATE_CHECK` | `true` | Look once a day for a newer Overleaf |

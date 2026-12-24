@@ -27,10 +27,10 @@ import {
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
 import { ADMIN_ACTIONS } from './adminLog.js'
-import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
+import { sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
 import { THEME_SCRIPT, THEME_STYLE, themeHead } from './theme.js'
-import { HEADER_STYLE, pageHeader } from './header.js'
+import { HEADER_STYLE, offeredAreas, pageHeader } from './header.js'
 import { describeScope, isExpired } from './keys.js'
 
 export const BASE = '/mcp/admin'
@@ -40,8 +40,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 // Extra pages (status, backups) register here so the menu shows them
 const extraNav = []
-let footerUrl = DEFAULT_SOURCE_URL
-let keysOffered = true
+// Set by adminRouter; what the header and footer depend on
+let pageConfig = {}
 export function addAdminNavItem(item) {
   extraNav.push(item)
 }
@@ -54,7 +54,7 @@ function fullName(u) {
   return [u?.first_name, u?.last_name].filter(Boolean).join(' ')
 }
 
-function displayName(u) {
+export function displayName(u) {
   return fullName(u) || u?.email || t('gelöschtes Konto')
 }
 
@@ -204,6 +204,15 @@ const STYLE = `
   form.stack input { font-weight: 400; }
   form.stack button { justify-self: start; }
   form.stack p { margin: 0; }
+  form.pick { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  form.pick label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; flex: 1 1 260px; max-width: 520px; }
+  form.pick select, form.pick input { width: 100%; font-weight: 400; }
+  .result { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; }
+  .result h3 { font-size: 16px; margin: 0 0 2px; }
+  .result p { margin: 0 0 8px; }
+  .result ul { margin: 0; padding-left: 20px; }
+  .result li { margin: 3px 0; overflow-wrap: anywhere; }
+  td.check { width: 34px; }
   form.inline { display: inline; margin: 0; }
 `
 
@@ -273,6 +282,12 @@ export function layout({ title, admin, nonce, active, body }) {
     { key: 'usage', href: `${BASE}/usage`, label: N('KI-Nutzung') },
     ...extraNav,
   ].map(item => ({ href: item.href, label: t(item.label), current: item.key === active }))
+  const header = pageHeader({ area: 'admin', name: displayName(admin), areas: offeredAreas(pageConfig, { isAdmin: true }), sections })
+  return shell({ title: `${title} · ${t('Overleaf-Verwaltung')}`, header, nonce, body, sourceUrl: pageConfig.sourceUrl })
+}
+
+/** A whole page around a header and body, in the look of the admin pages. */
+export function shell({ title, header, nonce, body, sourceUrl }) {
   return `<!DOCTYPE html>
 <html lang="${lang()}" data-copied="${escapeHtml(t('Kopiert'))}" data-count="${escapeHtml(t('{n} von {total}'))}">
 <head>
@@ -280,16 +295,16 @@ export function layout({ title, admin, nonce, active, body }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <meta name="robots" content="noindex">
-<title>${escapeHtml(title)} · ${t('Overleaf-Verwaltung')}</title>
+<title>${escapeHtml(title)}</title>
 ${themeHead(nonce)}
 <style nonce="${nonce}">${THEME_STYLE}${HEADER_STYLE}${STYLE}</style>
 </head>
 <body>
-${pageHeader({ area: 'admin', name: displayName(admin), keys: keysOffered, admin: true, sections })}
+${header}
 <main>
 ${body}
 </main>
-${sourceFooter(footerUrl)}
+${sourceFooter(sourceUrl)}
 <script nonce="${nonce}">${THEME_SCRIPT}${TABLE_SCRIPT}</script>
 </body>
 </html>`
@@ -783,8 +798,7 @@ export function renderUsagePage({ config, admin, entries, summary, users, tools,
 export function adminRouter({ config, overleaf, keyStore, usageLog = null, adminLog, extraRoutes = [] }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
-  footerUrl = config.sourceUrl || DEFAULT_SOURCE_URL
-  keysOffered = config.userKeys !== false
+  pageConfig = config
 
   // Every route needs a logged-in Overleaf admin
   router.use(async (req, res, next) => {

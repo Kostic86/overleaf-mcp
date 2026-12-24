@@ -268,6 +268,23 @@ mit Better BibTeX festgelegte Zitierschlüssel bleiben erhalten.
 - Der Server braucht Zugang zu `https://api.zotero.org`. `ZOTERO=false`
   schaltet die Anbindung ab.
 
+## Werkzeuge im Browser
+
+Unter `https://tex.example.org/mcp/tools` kann jede Person, die in Overleaf
+angemeldet ist, einige Werkzeuge ohne Assistenten benutzen, also ohne KI und
+deren Kosten:
+
+- **Literatur prüfen:** Zitate ohne Eintrag, Doppelte, fehlende Felder;
+  ergänzt fehlende Felder mit einem Klick über die DOI.
+- **LaTeX prüfen:** Verweise ins Leere, fehlende Dateien, veraltete Befehle,
+  Typografie.
+- **Zotero:** Werke oder eine ganze Sammlung auswählen und in ein Projekt
+  übernehmen.
+- **Vorlagen:** ein Projekt aus einer Vorlage anlegen.
+
+Alle sehen und ändern nur, was sie auch in Overleaf dürfen.
+`WEB_TOOLS=false` schaltet die Seiten ab.
+
 ## Verwaltung für Admins
 
 ![KI-Nutzung](docs/usage.de.png)

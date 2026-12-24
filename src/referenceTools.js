@@ -47,6 +47,11 @@ export function compactReport(report) {
 
 const bibliographyPaths = (path, type) => /\.bib$/i.test(path) || (type === 'doc' && isLatexPath(path))
 
+export async function bibliographyReport(overleaf, project) {
+  const files = await readDocs(overleaf, project, bibliographyPaths)
+  return checkBibliography(files, { mainPath: overleaf.rootDocPath(project) })
+}
+
 export function registerReferenceTools(server, overleaf) {
   server.registerTool(
     'check_bibliography',
@@ -61,9 +66,7 @@ export function registerReferenceTools(server, overleaf) {
       annotations: { readOnlyHint: true },
     },
     handle(async ({ project: ref }) => {
-      const project = await overleaf.getProject(ref)
-      const files = await readDocs(overleaf, project, bibliographyPaths)
-      const report = checkBibliography(files, { mainPath: overleaf.rootDocPath(project) })
+      const report = await bibliographyReport(overleaf, await overleaf.getProject(ref))
       if (!report.bibFiles.length && !report.counts.entries && !report.counts.citedKeys) {
         return text('This project has no .bib file, no \\bibitem and no citations.')
       }

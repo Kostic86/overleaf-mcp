@@ -18,6 +18,7 @@ import { registerZoteroTools } from './zoteroTools.js'
 import { RateLimiter } from './rateLimit.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
+import { toolsRouter } from './toolsPage.js'
 import { adminRouter } from './adminPage.js'
 import { problemsToReport, statusRoutes } from './statusPage.js'
 import { Notifier, channels } from './notify.js'
@@ -249,6 +250,9 @@ app.put(
 // Before /mcp/:token, which would otherwise catch /mcp/keys and /mcp/admin
 if (config.userKeys) {
   app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo, zotero }))
+}
+if (config.webTools) {
+  app.use('/mcp/tools', languageMiddleware(config.uiLanguage), toolsRouter({ config, overleaf, zotero, templates, limiter }))
 }
 const status = new StatusService(config, overleaf)
 const notifier = new Notifier({

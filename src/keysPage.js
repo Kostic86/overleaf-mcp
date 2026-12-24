@@ -11,7 +11,7 @@ import express from 'express'
 import { sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
 import { THEME_SCRIPT, THEME_STYLE, themeHead } from './theme.js'
-import { HEADER_STYLE, pageHeader } from './header.js'
+import { HEADER_STYLE, offeredAreas, pageHeader } from './header.js'
 import { ZoteroClient, ZoteroError } from './zotero.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
@@ -54,14 +54,31 @@ export async function overleafUserFromSession(req, config, overleaf) {
   return overleaf.getUser(userId)
 }
 
-function formToken(config, userId) {
+export function formToken(config, userId) {
   return createHmac('sha256', config.token).update(`keys-form:${userId}`).digest('hex')
 }
 
-function formTokenValid(config, userId, given) {
+export function formTokenValid(config, userId, given) {
   const expected = Buffer.from(formToken(config, userId))
   const actual = Buffer.from(String(given || ''))
   return expected.length === actual.length && timingSafeEqual(expected, actual)
+}
+
+/** Middleware: every route needs a logged-in Overleaf user, in req.overleafUser. */
+export function requireOverleafUser(config, overleaf, backTo) {
+  return async (req, res, next) => {
+    try {
+      const user = await overleafUserFromSession(req, config, overleaf)
+      if (!user) {
+        if (req.method === 'GET') return res.redirect(302, `/login?redir=${encodeURIComponent(backTo)}`)
+        return res.status(401).send('Not logged in to Overleaf')
+      }
+      req.overleafUser = user
+      next()
+    } catch {
+      res.status(502).send('Overleaf is not reachable right now. Try again in a moment.')
+    }
+  }
 }
 
 /** Refuse form posts that come from another site. */
@@ -363,7 +380,7 @@ ${themeHead(nonce)}
 </style>
 </head>
 <body>
-${pageHeader({ area: 'keys', name: name || user.email, admin: Boolean(user.isAdmin) && config.adminPage !== false })}
+${pageHeader({ area: 'keys', name: name || user.email, areas: offeredAreas(config, user) })}
 <main>
   <h1>${t('Claude und ChatGPT mit Overleaf verbinden')}</h1>
   <p class="muted">${t('Mit einem persönlichen Schlüssel kann ein KI-Assistent deine Overleaf-Projekte lesen, bearbeiten und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai, ChatGPT, Claude Code und anderen Programmen, die MCP unterstützen.')}</p>
@@ -534,20 +551,7 @@ export function keysRouter({ config, overleaf, keyStore, usageLog, serverTokenIn
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
 
-  // Every route needs a logged-in Overleaf user
-  router.use(async (req, res, next) => {
-    try {
-      const user = await overleafUserFromSession(req, config, overleaf)
-      if (!user) {
-        if (req.method === 'GET') return res.redirect(302, `/login?redir=${encodeURIComponent(PAGE_PATH)}`)
-        return res.status(401).send('Not logged in to Overleaf')
-      }
-      req.overleafUser = user
-      next()
-    } catch {
-      res.status(502).send('Overleaf is not reachable right now. Try again in a moment.')
-    }
-  })
+  router.use(requireOverleafUser(config, overleaf, PAGE_PATH))
 
   async function show(req, res, extra = {}) {
     const nonce = randomBytes(16).toString('base64')
