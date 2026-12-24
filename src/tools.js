@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { OverleafError, normalisePath } from './overleaf.js'
 import { summariseLog } from './latexlog.js'
+import { copyProject } from './copyProject.js'
 import { MAX_PAGES_PER_CALL, PageSpecError, openPdf, parsePages, renderPage } from './pdfrender.js'
 
 const IMAGE_TYPES = {
@@ -160,7 +161,7 @@ export const pathArg = z
   .string()
   .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
 
-export function registerTools(server, overleaf, config, compiles) {
+export function registerTools(server, overleaf, config, compiles, templates) {
   server.registerTool(
     'list_projects',
     {
@@ -481,14 +482,21 @@ export function registerTools(server, overleaf, config, compiles) {
     {
       title: 'Create project',
       description:
-        'Create a new project owned by the configured user. Optionally give the content of main.tex. ' +
-        'Add further files with write_file and upload_file.',
+        'Create a new project owned by the configured user, empty, with the content of main.tex, or from one of the ' +
+        "server's templates (list_templates). Add further files with write_file and upload_file.",
       inputSchema: {
         name: z.string().min(1).max(150),
         main_tex: z.string().optional().describe('Content of main.tex'),
+        template: z.string().optional().describe('Title or id of a template from list_templates, instead of main_tex'),
       },
     },
-    handle(async ({ name, main_tex }) => {
+    handle(async ({ name, main_tex, template }) => {
+      if (template) {
+        if (main_tex != null) throw new OverleafError('Give either main_tex or template')
+        overleaf.assertKeyMayCreate()
+        // Templates are open to everybody, whoever owns the project
+        return text(await copyProject(overleaf, await templates.open(template), name))
+      }
       const projectId = await overleaf.createProject(name)
       if (main_tex != null) {
         await overleaf.putContents(projectId, 'main.tex', Buffer.from(main_tex, 'utf8'))
@@ -504,6 +512,20 @@ export function registerTools(server, overleaf, config, compiles) {
         mainDocument: overleaf.rootDocPath(project),
         entries: overleaf.tree(project).map(({ type, path }) => ({ type, path })),
       })
+    })
+  )
+
+  server.registerTool(
+    'list_templates',
+    {
+      title: 'List templates',
+      description: 'Project templates that the admins of this server offer. Start a project from one with create_project.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    handle(async () => {
+      const list = (await templates.list()).filter(x => x.project)
+      return text(list.length ? list.map(({ id, title, description }) => ({ id, title, description: description || undefined })) : 'This server has no templates.')
     })
   )
 

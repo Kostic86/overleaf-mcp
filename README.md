@@ -42,7 +42,8 @@ or `UI_LANGUAGE` sets one for everybody. The MCP tools are in English.
 | `upload_file` | Upload a binary file (image, PDF figure …) as Base64 |
 | `create_upload_link` | A link, valid for 15 minutes, to which the client sends one binary file with `curl --upload-file` (no Base64 through the model) |
 | `delete_file` | Delete a file or folder |
-| `create_project` | Create a project, optionally with content for `main.tex` |
+| `create_project` | Create a project, optionally with content for `main.tex` or from a template |
+| `list_templates` | The templates that admins offer (see [Admin pages](#admin-pages)) |
 | `trash_project` | Move a project to the user's Overleaf trash (can be restored) |
 | `restore_project` | Take a project out of the trash |
 | `set_main_document` | Set the main document |
@@ -276,6 +277,10 @@ Pro. The server brings its own pages at `https://tex.example.org/mcp/admin`:
   (Overleaf, TeX Live, MongoDB, Redis), disk space, backups and a self-check,
   topped by either "all fine" or what to look at. Says when there is a newer
   Overleaf, with release notes.
+- **Templates** (`/mcp/admin/templates`): offer projects as templates, e.g. for
+  theses, papers or letters. All users can have their assistant start a project
+  from one, even without access to the template project, so its whole content is
+  readable for everybody. Changing the project changes what new copies get.
 - **Admin log** (`/mcp/admin/log`): who granted or removed admin rights,
   revoked keys or created password links, when and for whom; searchable.
 
@@ -314,6 +319,34 @@ public file on GitHub; nothing about your server is sent) and the page says
 when that is newer than yours. `UPDATE_CHECK=false` turns this off.
 
 ![Status page](docs/status.png)
+
+### Notifications
+
+The server can tell you when a backup failed or is older than 36 hours, a
+service is down, the self-check failed, a disk is over 90 % full, or there is
+a new Overleaf. Set one or more of these in `config/overleaf-mcp.env`:
+
+- **ntfy** (push to your phone): install the [ntfy](https://ntfy.sh) app,
+  subscribe to a topic with a long, unguessable name (anybody who knows it can
+  read the messages) and set `NOTIFY_NTFY=https://ntfy.sh/<topic>`.
+  `NOTIFY_NTFY_TOKEN` is for protected topics or your own ntfy server.
+- **E-mail:** `NOTIFY_EMAIL=you@example.org` (several with commas), plus the
+  `OVERLEAF_EMAIL_FROM_ADDRESS` and `OVERLEAF_EMAIL_SMTP_…` lines; copy them
+  from Overleaf's `config/variables.env`. Amazon SES keys do not work here,
+  its SMTP access does.
+- **Webhook** for Slack, Mattermost or Discord: `NOTIFY_WEBHOOK=https://…`
+
+`NOTIFY_LANGUAGE=de` switches the messages to German. Then recreate the
+container, in the toolkit folder:
+
+```bash
+bin/docker-compose up -d --force-recreate overleaf-mcp
+```
+
+The status page shows what is set up and sends a test message. Problems are
+reported once they last about 5 minutes, again every 3 days, and once more
+when they are over. The server cannot report that it is down as a whole; use
+an outside service that polls `https://tex.example.org/mcp/health` for that.
 
 ## Backups
 
@@ -470,6 +503,10 @@ All settings go into `config/overleaf-mcp.env`; see
 | `USAGE_LOG_DAYS` | `90` | Days to keep the usage log, `0` = off |
 | `ADMIN_LOG_DAYS` | `365` | Days to keep the admin log, `0` = off |
 | `UPDATE_CHECK` | `true` | Look once a day for a newer Overleaf |
+| `NOTIFY_NTFY`, `NOTIFY_NTFY_TOKEN` | – | ntfy topic for [notifications](#notifications) |
+| `NOTIFY_EMAIL`, `OVERLEAF_EMAIL_…` | – | Notifications by e-mail |
+| `NOTIFY_WEBHOOK` | – | Notifications to Slack, Mattermost or Discord |
+| `NOTIFY_LANGUAGE` | `UI_LANGUAGE`, else `en` | Language of the notifications: `de` or `en` |
 | `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
 | `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |

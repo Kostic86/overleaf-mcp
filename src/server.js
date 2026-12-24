@@ -19,7 +19,10 @@ import { RateLimiter } from './rateLimit.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
 import { adminRouter } from './adminPage.js'
-import { statusRoutes } from './statusPage.js'
+import { problemsToReport, statusRoutes } from './statusPage.js'
+import { Notifier, channels } from './notify.js'
+import { TemplateStore } from './templates.js'
+import { templateRoutes } from './templatesPage.js'
 import { adminLogRoutes } from './adminLogPage.js'
 import { AdminLog } from './adminLog.js'
 import { StatusService } from './status.js'
@@ -39,6 +42,7 @@ const limiter = new RateLimiter({
   callsPerMinute: config.callsPerMinute,
   compilesPerMinute: config.compilesPerMinute,
 })
+const templates = new TemplateStore(overleaf.db)
 const compiles = new CompileStore(overleaf.db)
 await compiles.init()
 
@@ -76,7 +80,7 @@ function createServer(user, key) {
     resolveProject: ref => scoped.getProject(ref),
     limiter,
   })
-  registerTools(server, scoped, config, compiles)
+  registerTools(server, scoped, config, compiles, templates)
   registerMoreTools(server, scoped)
   registerReferenceTools(server, scoped)
   registerLintTools(server, scoped)
@@ -247,10 +251,23 @@ if (config.userKeys) {
   app.use('/mcp/keys', languageMiddleware(config.uiLanguage), keysRouter({ config, overleaf, keyStore, usageLog, serverTokenInfo, zotero }))
 }
 const status = new StatusService(config, overleaf)
+const notifier = new Notifier({
+  channels: channels(config.notify),
+  collection: overleaf.db.collection('mcpStatus'),
+  findProblems: () => problemsToReport(status),
+  findUpdate: () => status.newerVersion(),
+  language: config.notifyLanguage,
+  link: config.publicUrl && config.adminPage ? `${config.publicUrl}/mcp/admin/status` : null,
+})
+if (notifier.enabled) notifier.start()
 if (config.adminPage) {
   const adminLog = new AdminLog(overleaf.db, { days: config.adminLogDays })
   await adminLog.init()
-  const extraRoutes = [statusRoutes({ config, status }), adminLogRoutes({ config, adminLog })]
+  const extraRoutes = [
+    statusRoutes({ config, status, notifier }),
+    templateRoutes({ config, overleaf, templates, adminLog }),
+    adminLogRoutes({ config, adminLog }),
+  ]
   app.use('/mcp/admin', languageMiddleware(config.uiLanguage), adminRouter({ config, overleaf, keyStore, usageLog, adminLog, extraRoutes }))
   if (config.selfCheck) status.startBackground()
   if (config.updateCheck) status.startUpdateCheck()
@@ -275,6 +292,7 @@ const httpServer = app.listen(config.port, config.host, () => {
 async function shutdown() {
   httpServer.close()
   status.stop()
+  notifier.stop()
   await overleaf.close()
   process.exit(0)
 }

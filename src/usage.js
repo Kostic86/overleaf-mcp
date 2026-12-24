@@ -10,7 +10,7 @@ const COLLECTION = 'mcpUsage'
 // Arguments worth keeping: names of things, never contents
 const LOGGED_ARGS = [
   'path', 'file', 'root_file', 'main_tex', 'from', 'to', 'name', 'version', 'from_version',
-  'to_version', 'pages', 'dois', 'keys', 'bib_file', 'compiler', 'kind', 'query', 'library', 'collection', 'include_archived', 'overwrite',
+  'to_version', 'pages', 'dois', 'keys', 'bib_file', 'compiler', 'kind', 'query', 'template', 'library', 'collection', 'include_archived', 'overwrite',
 ]
 const MAX_ARG_LENGTH = 120
 

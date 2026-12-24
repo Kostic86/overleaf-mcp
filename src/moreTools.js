@@ -15,6 +15,7 @@ import {
   suggestKey,
   uniqueKey,
 } from './bibtex.js'
+import { copyProject } from './copyProject.js'
 import { appendEntries, citeHint, openBibFile } from './bibFile.js'
 
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
@@ -389,30 +390,7 @@ export function registerMoreTools(server, overleaf) {
     },
     handle(async ({ project: ref, name }) => {
       const project = await overleaf.getProject(ref)
-      const entries = overleaf.tree(project).filter(e => e.type !== 'folder')
-      const mainPath = overleaf.rootDocPath(project)
-      const newId = await overleaf.createProject(name.trim())
-      let copied = 0
-      const skipped = []
-      for (const entry of entries) {
-        try {
-          await overleaf.putContents(newId, entry.path, await overleaf.readEntry(project, entry))
-          copied++
-        } catch (err) {
-          if (!(err instanceof OverleafError)) throw err
-          skipped.push(`${entry.path}: ${err.message}`)
-        }
-      }
-      const copy = await overleaf.getProject(newId)
-      if (mainPath && overleaf.findEntry(copy, mainPath)) await overleaf.setMainDocument(copy, mainPath)
-      await overleaf.copyProjectSettings(project, newId)
-      return text({
-        id: newId,
-        name: copy.name,
-        copiedFiles: copied,
-        mainDocument: mainPath,
-        skipped: skipped.length ? skipped : undefined,
-      })
+      return text(await copyProject(overleaf, project, name))
     })
   )
 

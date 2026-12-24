@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- Templates: admins offer projects as templates at `/mcp/admin/templates`;
+  everybody can start a project from one (`list_templates`, and `template` in
+  `create_project`).
+- Notifications by ntfy, e-mail or webhook when a backup fails or is overdue, a
+  service is down, the self-check fails, a disk is nearly full or there is a
+  new Overleaf. Off until set up; the status page sends a test message.
+
 ## 1.3.0
 
 - Zotero: people connect their own Zotero key on `/mcp/keys`; assistants search
