@@ -26,6 +26,7 @@ import {
   usageTable,
 } from './keysPage.js'
 import { neverLoggedIn } from './overleaf.js'
+import { ADMIN_ACTIONS } from './adminLog.js'
 import { DEFAULT_SOURCE_URL, sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
 import { describeScope, isExpired } from './keys.js'
@@ -189,6 +190,7 @@ const STYLE = `
   .notice.ok { background: #e7f6e5; border: 1px solid #b7e1b1; }
   .notice.err { background: #fdecea; border: 1px solid #f1b0aa; }
   .notice.warn { background: #fff8e6; border: 1px solid #f0d9a8; }
+  .notice.update { background: #eaf2fd; border: 1px solid #b5d0f3; }
   .notice ul { margin: 4px 0 0; padding-left: 20px; }
   meter { width: 100%; min-width: 120px; }
   .mt { margin-top: 14px; }
@@ -424,6 +426,30 @@ export function renderUsersCsv(rows) {
   ])
 }
 
+/** Table of admin log entries, for the log page and the user page. */
+export function adminLogTable(entries, config, { filterable = false } = {}) {
+  if (!entries.length) return `<p class="muted">${t('Noch keine Einträge.')}</p>`
+  const account = (id, email) => `<a href="${BASE}/users/${escapeHtml(id)}">${escapeHtml(email)}</a>`
+  const rows = entries
+    .map(e => {
+      const label = ADMIN_ACTIONS[e.action] ? t(ADMIN_ACTIONS[e.action]) : e.action
+      const search = `${e.adminEmail} ${e.targetEmail} ${label} ${e.detail || ''}`.toLowerCase()
+      return `<tr data-filter="${escapeHtml(search)}" data-tags="${escapeHtml(e.action)}">
+        <td data-sort="${sortValue(e.at)}">${escapeHtml(formatDate(e.at, config))}</td>
+        <td>${account(e.adminId, e.adminEmail)}</td>
+        <td>${escapeHtml(label)}</td>
+        <td>${account(e.targetId, e.targetEmail)}</td>
+        <td>${escapeHtml(e.detail || '')}</td>
+      </tr>`
+    })
+    .join('')
+  const head = [t('Zeit'), t('Admin'), t('Aktion'), t('Betroffenes Konto'), t('Einzelheiten')]
+    .map((label, i) => (filterable ? `<th${i ? '' : ' aria-sort="descending"'}><button type="button">${label}</button></th>` : `<th>${label}</th>`))
+    .join('')
+  return `<div class="scroll"><table${filterable ? ' data-sortable data-filter-input="filter" data-show-select="show" data-count="count"' : ''}>
+    <thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`
+}
+
 const DONE_MESSAGES = {
   'admin-on': N('Das Konto hat jetzt Admin-Rechte.'),
   'admin-off': N('Die Admin-Rechte wurden entzogen.'),
@@ -431,7 +457,7 @@ const DONE_MESSAGES = {
   'keys-revoked': N('Alle Schlüssel wurden widerrufen.'),
 }
 
-export function renderUserPage({ config, admin, user, projects, keys, usage = null, passwordLink, newLink, message, error, nonce }) {
+export function renderUserPage({ config, admin, user, projects, keys, usage = null, adminActions = [], passwordLink, newLink, message, error, nonce }) {
   const date = d => escapeHtml(d ? formatDate(d, config) : '–')
   const token = formToken(config, admin._id)
   const isSelf = String(user._id) === String(admin._id)
@@ -595,6 +621,14 @@ export function renderUserPage({ config, admin, user, projects, keys, usage = nu
   </section>`
       : ''
   }
+  ${
+    adminActions.length
+      ? `<section>
+    <h2>${t('Admin-Aktionen an diesem Konto')}</h2>
+    ${adminLogTable(adminActions, config)}
+  </section>`
+      : ''
+  }
   <p class="muted small">${t('Projektlinks öffnen das Projekt in Overleaf; als Admin darfst du auch fremde Projekte öffnen.')}</p>`,
   })
 }
@@ -751,7 +785,7 @@ export function renderUsagePage({ config, admin, entries, summary, users, tools,
 // Router
 // -----------------------------------------------------------------------
 
-export function adminRouter({ config, overleaf, keyStore, usageLog = null, extraRoutes = [] }) {
+export function adminRouter({ config, overleaf, keyStore, usageLog = null, adminLog, extraRoutes = [] }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '10kb' }))
   footerUrl = config.sourceUrl || DEFAULT_SOURCE_URL
@@ -812,11 +846,12 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
     const user = await overleaf.getUserDetails(req.params.id)
     if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     const id = user._id.toString()
-    const [projects, keys, links, usage] = await Promise.all([
+    const [projects, keys, links, usage, adminActions] = await Promise.all([
       overleaf.listProjectsOfUser(user._id),
       keyStore.list(user._id),
       overleaf.openPasswordLinks([id]),
       usageLog?.enabled ? usageLog.list({ userId: user._id, limit: 20 }) : null,
+      adminLog.enabled ? adminLog.list({ targetId: user._id, limit: 20 }) : [],
     ])
     const nonce = randomBytes(16).toString('base64')
     const html = renderUserPage({
@@ -826,6 +861,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
       projects,
       keys,
       usage,
+      adminActions,
       passwordLink: links.get(id) || null,
       nonce,
       ...extra,
@@ -846,7 +882,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
     }
     const value = req.body.value === '1'
     await overleaf.setAdmin(user._id, value)
-    console.log(`Admin ${req.admin.email} ${value ? 'granted' : 'removed'} admin rights for ${user.email}`)
+    await adminLog.record({ admin: req.admin, action: value ? 'admin-granted' : 'admin-removed', target: user })
     res.redirect(303, `${BASE}/users/${user._id}?done=${value ? 'admin-on' : 'admin-off'}`)
   })
 
@@ -856,12 +892,14 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
     if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     if (req.body.id === 'all') {
       const count = await keyStore.revokeAll(user._id)
-      console.log(`Admin ${req.admin.email} revoked all ${count} keys of ${user.email}`)
+      await adminLog.record({ admin: req.admin, action: 'keys-revoked', target: user, detail: String(count) })
       return res.redirect(303, `${BASE}/users/${user._id}?done=keys-revoked`)
     }
     if (!ObjectId.isValid(String(req.body.id))) return res.status(400).send(t('Ungültiger Schlüssel.'))
-    await keyStore.revoke(user._id, req.body.id)
-    console.log(`Admin ${req.admin.email} revoked key ${req.body.id} of ${user.email}`)
+    const key = (await keyStore.list(user._id)).find(k => String(k._id) === String(req.body.id))
+    if (key && (await keyStore.revoke(user._id, req.body.id))) {
+      await adminLog.record({ admin: req.admin, action: 'key-revoked', target: user, detail: `${key.name} (olmcp_${key.hint}…)` })
+    }
     res.redirect(303, `${BASE}/users/${user._id}?done=key-revoked`)
   })
 
@@ -870,7 +908,7 @@ export function adminRouter({ config, overleaf, keyStore, usageLog = null, extra
     const user = await overleaf.getUserDetails(req.params.id)
     if (!user) return res.status(404).send(t('Konto nicht gefunden.'))
     const newLink = await overleaf.createPasswordLink(user, baseUrl(req, config))
-    console.log(`Admin ${req.admin.email} created a password link for ${user.email}`)
+    await adminLog.record({ admin: req.admin, action: 'password-link', target: user })
     await showUser(req, res, { newLink })
   })
 

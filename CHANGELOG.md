@@ -1,7 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
+- Zotero: people connect their own Zotero key on `/mcp/keys`; assistants search
+  their libraries (`list_zotero_libraries`, `search_zotero`) and take works
+  over into a `.bib` file (`import_from_zotero`). The key is stored encrypted.
+- `check_bibliography` finds citations without an entry, unused entries,
+  duplicates, missing fields and syntax problems. `complete_references` fills
+  in missing fields from the DOI.
+- `lint_latex` finds common LaTeX mistakes without compiling.
+- Limits per key: 60 tool calls and 10 compiles per minute (`RATE_LIMIT`,
+  `COMPILE_LIMIT`, `0` = no limit).
+- The status page says when there is a newer Overleaf (`UPDATE_CHECK=false`
+  turns the daily look-up off).
+- Admin log at `/mcp/admin/log`: who changed admin rights, revoked keys or
+  created password links (`ADMIN_LOG_DAYS`, default 365).
+- DOI look-ups wait and try again when the registry is busy.
 - The user list on the admin page also counts projects shared with an account
   (as collaborator, reviewer, read-only or by link), below the number of own
   projects. The CSV export has a new column for them. Before, an account that

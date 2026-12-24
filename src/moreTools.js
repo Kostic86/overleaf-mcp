@@ -15,6 +15,7 @@ import {
   suggestKey,
   uniqueKey,
 } from './bibtex.js'
+import { appendEntries, citeHint, openBibFile } from './bibFile.js'
 
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 const MAX_INLINE_IMAGE_BYTES = 1024 * 1024
@@ -439,21 +440,8 @@ export function registerMoreTools(server, overleaf) {
     handle(async ({ project: ref, dois, bib_file, key }) => {
       if (key && dois.length > 1) throw new OverleafError('A key can only be given for a single DOI')
       const project = await overleaf.getProject(ref, { write: true })
-      const projectId = project._id.toString()
-      let bibPath = bib_file ? normalisePath(bib_file) : null
-      if (!bibPath) {
-        const bibs = overleaf.tree(project).filter(e => e.type === 'doc' && e.path.endsWith('.bib'))
-        if (bibs.length > 1) {
-          throw new OverleafError(`The project has several .bib files (${bibs.map(b => b.path).join(', ')}); choose one with bib_file`)
-        }
-        bibPath = bibs[0]?.path || 'references.bib'
-      }
-      if (!bibPath.endsWith('.bib')) throw new OverleafError('bib_file must end in .bib')
-      const entry = overleaf.findEntry(project, bibPath)
-      if (entry && entry.type !== 'doc') throw new OverleafError(`${bibPath} is not a text file`)
-      const doc = entry ? await overleaf.getDoc(projectId, entry.id) : null
-      let content = doc ? doc.lines.join('\n') : ''
-      const { keys, dois: known } = scanBib(content)
+      const bib = await openBibFile(overleaf, project, bib_file)
+      const { keys, dois: known } = scanBib(bib.content)
 
       const results = []
       const added = []
@@ -484,18 +472,11 @@ export function registerMoreTools(server, overleaf) {
           results.push({ doi, error: err.message })
         }
       }
-      if (added.length) {
-        content = (content.trimEnd() ? content.trimEnd() + '\n\n' : '') + added.join('\n\n') + '\n'
-        if (doc) await overleaf.changeDocText(projectId, entry.id, doc, content)
-        else await writePath(overleaf, project, bibPath, Buffer.from(content, 'utf8'), true)
-      }
+      await appendEntries(overleaf, project, bib, added)
       return text({
-        bibFile: bibPath,
+        bibFile: bib.path,
         results,
-        hint: added.length
-          ? `Cite with \\cite{${results.filter(r => r.status === 'added').map(r => r.key).join(',')}}. ` +
-            `Make sure the document loads ${bibPath} (\\bibliography or \\addbibresource).`
-          : undefined,
+        hint: citeHint(bib, results.filter(r => r.status === 'added').map(r => r.key)),
       })
     })
   )

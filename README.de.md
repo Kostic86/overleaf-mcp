@@ -55,6 +55,11 @@ Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
 | `rename_project` | Projekt umbenennen (nur Besitzer) |
 | `copy_project` | Projekt mit allen Dateien kopieren |
 | `add_reference` | BibTeX-Einträge zu DOIs (auch arXiv) holen und in die `.bib`-Datei schreiben |
+| `check_bibliography` | Zitate ohne Eintrag, nie zitierte Einträge, Doppelte, fehlende Felder und Syntaxfehler, mit Datei und Zeile |
+| `complete_references` | Fehlende Felder in `.bib`-Einträgen über die DOI ergänzen; vorhandene Felder bleiben, wie sie sind |
+| `list_zotero_libraries`, `search_zotero` | In der Zotero-Bibliothek und den Gruppen der Person suchen (siehe [Zotero](#zotero)) |
+| `import_from_zotero` | Werke oder eine ganze Sammlung aus Zotero in die `.bib`-Datei übernehmen |
+| `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
@@ -237,7 +242,28 @@ den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
   Overleaf-Passwörter oder Sitzungsgeheimnisse.
 - Formulare von fremden Seiten werden abgelehnt (Origin-Prüfung und
   Formular-Token).
+- Pro Schlüssel und Minute sind 60 Werkzeug-Aufrufe und 10 Kompilierläufe
+  erlaubt, damit ein Assistent, der in einer Schleife hängt, den Server nicht
+  lahmlegt. Ändern mit `RATE_LIMIT` und `COMPILE_LIMIT` (`0` = ohne Grenze).
 - Abschalten mit `USER_KEYS=false` in `config/overleaf-mcp.env`.
+
+### Zotero
+
+Die Community Edition hat keine Zotero-Anbindung. Hier verbindet jede Person
+auf `/mcp/keys` ihr eigenes Zotero mit einem Zotero-API-Schlüssel (die Seite
+verlinkt auf das passende Formular bei zotero.org). Assistenten können dann in
+der Bibliothek und den Gruppen suchen und Werke in die `.bib`-Datei eines
+Projekts übernehmen, je nach Projekt als BibTeX oder biblatex. In Zotero oder
+mit Better BibTeX festgelegte Zitierschlüssel bleiben erhalten.
+
+- Der Server liest nur aus Zotero; ein Zotero-Schlüssel mit Leserecht genügt.
+- Der Zotero-Schlüssel liegt verschlüsselt in MongoDB (`mcpZotero`), mit einem
+  aus `MCP_TOKEN` abgeleiteten Schlüssel. Wird `MCP_TOKEN` geändert, muss jede
+  Person Zotero neu verbinden.
+- Alle MCP-Schlüssel einer Person können deren Zotero lesen, auch solche für
+  ausgewählte Projekte.
+- Der Server braucht Zugang zu `https://api.zotero.org`. `ZOTERO=false`
+  schaltet die Anbindung ab.
 
 ## Verwaltung für Admins
 
@@ -269,12 +295,17 @@ nur in Server Pro. Der MCP-Server bringt deshalb unter
   die Einschränkungen seiner Schlüssel.
 - **System** (`/mcp/admin/status`): erreichbare Overleaf-Dienste, Versionen
   (Overleaf, TeX Live, MongoDB, Redis), Speicherplatz, Backups und ein
-  Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist.
+  Selbsttest. Oben steht entweder „Alles in Ordnung“ oder, was zu prüfen ist,
+  und ob es eine neuere Overleaf-Version gibt, mit Release-Notes.
+- **Admin-Protokoll** (`/mcp/admin/log`): wer wann wem Admin-Rechte gegeben
+  oder entzogen, Schlüssel widerrufen oder Links zum Passwortsetzen erzeugt
+  hat, durchsuchbar.
 
 Nur Konten mit `isAdmin` in Overleaf sehen die Seiten; alle anderen bekommen
 403. Die Anmeldung läuft wie bei `/mcp/keys` über die Overleaf-Sitzung im
-Browser. Formulare sind gegen fremde Seiten geschützt, und jede Aktion wird
-im Log des Containers vermerkt (`docker logs overleaf-mcp`). Admins finden
+Browser. Formulare sind gegen fremde Seiten geschützt. Aktionen stehen 365
+Tage in der MongoDB-Sammlung `mcpAdminLog` (`ADMIN_LOG_DAYS`, `0` = aus) und
+außerdem im Log des Containers. Admins finden
 auf `/mcp/keys` oben einen Link „Alle Nutzer“. Abschalten mit
 `ADMIN_PAGE=false` in `config/overleaf-mcp.env`.
 
@@ -301,6 +332,11 @@ Redis, die Zugangsdaten für die interne Web-API, Docstore, Verlauf, Chat,
 und er kompiliert ein kleines Testdokument (daher die TeX-Live-Version). Er
 läuft eine Minute nach jedem Start, dann alle 6 Stunden, und auf Knopfdruck.
 `SELF_CHECK=false` schaltet die automatischen Läufe ab.
+
+Einmal am Tag liest der Server, welche Version das Overleaf Toolkit empfiehlt
+(eine öffentliche Datei auf GitHub; über deinen Server wird nichts gesendet),
+und die Seite sagt, wenn sie neuer ist als deine. Abschalten mit
+`UPDATE_CHECK=false`.
 
 Die Overleaf-Version liest der Server aus `config/version` des Toolkits (das
 Override bindet die Datei ein) und aus der neuesten Datenbank-Migration.
@@ -459,6 +495,8 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
   alten. Der Verlauf der alten Datei bleibt unter dem alten Namen erhalten.
+- **Lint:** `lint_latex` liest nur die Quelltexte und ersetzt das Kompilieren
+  nicht. Er ist eingebaut, weil dem Image der Community Edition `chktex` fehlt.
 - **DOIs:** `add_reference` fragt `https://doi.org`, das an die
   Registrierungsstelle weiterleitet (Crossref, oder `data.crosscite.org` für
   DataCite-DOIs wie die von arXiv). Der Server braucht dafür Internetzugang zu

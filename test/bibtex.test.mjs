@@ -111,3 +111,9 @@ test('a DataCite entry for an arXiv paper is read, keyed and found again', async
   const { dois } = scanBib(formatEntry(entry))
   assert.equal(dois.get('10.48550/arxiv.1706.03762'), 'vaswani2017')
 })
+
+test('fetchBibtex waits and tries again when asked too fast', async () => {
+  const answers = [new Response('', { status: 429 }), new Response('@misc{a, title={T}}')]
+  assert.match(await fetchBibtex('10.1/x', { fetchFn: async () => answers.shift(), pauseMs: 1 }), /^@misc/)
+  await assert.rejects(fetchBibtex('10.1/x', { fetchFn: async () => new Response('', { status: 429 }), pauseMs: 1 }), /answered 429/)
+})

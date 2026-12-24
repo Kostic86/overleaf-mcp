@@ -3,13 +3,14 @@
 // chat messages are stored. Entries expire after USAGE_LOG_DAYS days.
 
 import { ObjectId } from 'mongodb'
+import { limitMessage } from './rateLimit.js'
 
 const COLLECTION = 'mcpUsage'
 
 // Arguments worth keeping: names of things, never contents
 const LOGGED_ARGS = [
   'path', 'file', 'root_file', 'main_tex', 'from', 'to', 'name', 'version', 'from_version',
-  'to_version', 'pages', 'dois', 'bib_file', 'compiler', 'kind', 'query', 'include_archived', 'overwrite',
+  'to_version', 'pages', 'dois', 'keys', 'bib_file', 'compiler', 'kind', 'query', 'library', 'collection', 'include_archived', 'overwrite',
 ]
 const MAX_ARG_LENGTH = 120
 
@@ -109,13 +110,14 @@ export class UsageLog {
 }
 
 /**
- * Make server.registerTool skip tools the key may not use and log every
- * call. Call before registering the tools.
+ * Make server.registerTool skip tools the key may not use, refuse calls
+ * beyond the key's rate limit and log every call. Call before registering
+ * the tools.
  *
  * access: { user, key } where key is null for the server token, else
  * { keyId, name, readOnly, projectIds }.
  */
-export function instrumentServer(server, { access, usageLog, resolveProject }) {
+export function instrumentServer(server, { access, usageLog, resolveProject, limiter = null }) {
   const original = server.registerTool.bind(server)
   const key = access.key
   const hidden = []
@@ -131,6 +133,13 @@ export function instrumentServer(server, { access, usageLog, resolveProject }) {
     }
     const wrapped = async (args, extra) => {
       const started = Date.now()
+      const exceeded = limiter?.take(key ? String(key.keyId) : 'server-token', name)
+      if (exceeded) {
+        const refusal = { content: [{ type: 'text', text: limitMessage(exceeded) }], isError: true }
+        // Only the first refusal, or a loop would fill the log
+        if (exceeded.first) logCall(started, args, refusal, null).catch(() => {})
+        return refusal
+      }
       let result
       let thrown = null
       try {

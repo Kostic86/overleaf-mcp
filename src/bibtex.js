@@ -32,8 +32,11 @@ export function normaliseDoi(input) {
   return doi
 }
 
-/** Fetch the BibTeX entry for a DOI. fetchFn is injectable for tests. */
-export async function fetchBibtex(doi, { fetchFn = fetch, timeoutMs = 20000 } = {}) {
+/**
+ * Fetch the BibTeX entry for a DOI. The registries limit how fast one may
+ * ask (429), so it tries again after a pause. fetchFn is injectable for tests.
+ */
+export async function fetchBibtex(doi, { fetchFn = fetch, timeoutMs = 20000, retries = 2, pauseMs = 1500 } = {}) {
   let res
   try {
     res = await fetchFn(`https://doi.org/${encodeURI(doi)}`, {
@@ -43,6 +46,11 @@ export async function fetchBibtex(doi, { fetchFn = fetch, timeoutMs = 20000 } = 
     })
   } catch (err) {
     throw new BibtexError(`Could not reach doi.org for ${doi}: ${err.message}`)
+  }
+  if ((res.status === 429 || res.status === 503) && retries > 0) {
+    const asked = Number(res.headers.get('retry-after')) * 1000
+    await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(asked || 0, pauseMs), 10000)))
+    return fetchBibtex(doi, { fetchFn, timeoutMs, retries: retries - 1, pauseMs: pauseMs * 2 })
   }
   if (res.status === 404) throw new BibtexError(`DOI not found: ${doi}`)
   if (!res.ok) throw new BibtexError(`doi.org answered ${res.status} for ${doi}`)
