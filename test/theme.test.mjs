@@ -29,7 +29,7 @@ test('text is readable in both palettes (WCAG AA, 4.5:1)', () => {
       ['red', 'surface'], ['red', 'red-bg'], ['red', 'red-soft'], ['amber', 'amber-bg'], ['surface', 'text'],
     ]
     for (const [fg, bg] of pairs) assert.ok(contrast(p[fg], p[bg]) >= 4.5, `${p.name}: ${fg} on ${bg} ${contrast(p[fg], p[bg]).toFixed(2)}`)
-    for (const bg of ['header', 'button', 'button-hover']) assert.ok(contrast('#ffffff', p[bg]) >= 4.5, `${p.name}: white on ${bg} ${contrast('#ffffff', p[bg]).toFixed(2)}`)
+    for (const bg of ['header', 'header-button', 'header-hover', 'button', 'button-hover']) assert.ok(contrast('#ffffff', p[bg]) >= 4.5, `${p.name}: white on ${bg} ${contrast('#ffffff', p[bg]).toFixed(2)}`)
   }
 })
 

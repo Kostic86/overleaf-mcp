@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- Clearer bar at the top of all pages: buttons for going to Overleaf, for
+  switching between the own keys and the admin pages, and for light or dark.
+  The admin sections have their own row. "Register users" moved to the user
+  list.
+
 ## 1.5.0
 
 - Dark mode for the keys page and the admin pages. They follow the system

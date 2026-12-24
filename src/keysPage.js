@@ -10,7 +10,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import express from 'express'
 import { sourceFooter } from './source.js'
 import { lang, locale, t, N } from './i18n.js'
-import { THEME_SCRIPT, THEME_STYLE, themeButton, themeHead } from './theme.js'
+import { THEME_SCRIPT, THEME_STYLE, themeHead } from './theme.js'
+import { HEADER_STYLE, pageHeader } from './header.js'
 import { ZoteroClient, ZoteroError } from './zotero.js'
 import { EXPIRY_CHOICES, KeyError, MAX_KEYS_PER_USER, MAX_NAME_LENGTH, describeScope, isExpired } from './keys.js'
 
@@ -313,11 +314,9 @@ function renderPage({ zotero, req, config, user, keys, projects = [], usage = []
 <meta name="referrer" content="same-origin">
 <title>${t('Claude und ChatGPT mit Overleaf verbinden')}</title>
 ${themeHead(nonce)}
-<style nonce="${nonce}">${THEME_STYLE}
+<style nonce="${nonce}">${THEME_STYLE}${HEADER_STYLE}
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-  header { background: var(--header); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-  header a { color: #fff; }
   main { max-width: 860px; margin: 0 auto; padding: 24px; }
   footer.source { max-width: 860px; margin: 0 auto; padding: 0 24px 24px; color: var(--muted); font-size: 13px; }
   footer.source a { color: inherit; }
@@ -364,10 +363,7 @@ ${themeHead(nonce)}
 </style>
 </head>
 <body>
-<header>
-  <strong>${t('Overleaf × KI-Assistenten')}</strong>
-  <span>${escapeHtml(name || user.email)} ·${user.isAdmin ? ` <a href="/mcp/admin/users">${t('Alle Nutzer')}</a> ·` : ''} <a href="/project">${t('Zurück zu Overleaf')}</a> · ${themeButton()}</span>
-</header>
+${pageHeader({ area: 'keys', name: name || user.email, admin: Boolean(user.isAdmin) && config.adminPage !== false })}
 <main>
   <h1>${t('Claude und ChatGPT mit Overleaf verbinden')}</h1>
   <p class="muted">${t('Mit einem persönlichen Schlüssel kann ein KI-Assistent deine Overleaf-Projekte lesen, bearbeiten und kompilieren – mit denselben Rechten wie du. Das geht in claude.ai, ChatGPT, Claude Code und anderen Programmen, die MCP unterstützen.')}</p>
