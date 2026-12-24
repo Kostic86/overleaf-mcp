@@ -22,6 +22,8 @@ auf Deutsch und Englisch: Jede Person sieht die Sprache ihres Browsers (bei
 anderen Sprachen Englisch). `UI_LANGUAGE=de` in `config/overleaf-mcp.env` legt
 Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
 
+Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
+
 ![Seite für persönliche Schlüssel](docs/keys.de.png)
 
 ## Werkzeuge

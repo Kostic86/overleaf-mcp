@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- Dark mode for the keys page and the admin pages. They follow the system
+  setting; a link at the top switches and is remembered in the browser.
+- A website for the project in `site/`: one static page in English and German.
+
 ## 1.4.0
 
 - Templates: admins offer projects as templates at `/mcp/admin/templates`;
