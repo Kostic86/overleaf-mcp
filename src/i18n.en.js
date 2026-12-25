@@ -529,4 +529,5 @@ export const EN = {
   "Projekt anlegen": "Create project",
   "Auf diesem Server gibt es noch keine Vorlagen. Admins können Projekte als Vorlagen anbieten.": "This server has no templates yet. Admins can offer projects as templates.",
   "Gib dem Projekt einen Namen.": "Give the project a name.",
+  "Als Zitat zählen Befehle wie <code>&#92;cite</code> oder <code>&#92;parencite</code>, auch selbst definierte. Von Hand getippte Verweise wie „Müller (2020)“ erkennt die Prüfung nicht.": "Commands like <code>&#92;cite</code> or <code>&#92;parencite</code> count as citations, also ones you defined yourself. References typed by hand, like “Miller (2020)”, are not recognised.",
 }

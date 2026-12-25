@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1
+
+- The bibliography check recognises citation commands that a project defines
+  itself, such as `\newcommand{\source}[1]{\cite{#1}}`, also when they are in
+  a `.sty` file or build on each other. Their entries no longer show up as
+  "never cited".
+
 ## 1.6.0
 
 - Tools in the browser at `/mcp/tools`, for everybody and without AI: check

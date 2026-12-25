@@ -249,7 +249,7 @@ export function toolsRouter({ config, overleaf, zotero, templates, limiter }) {
   async function showBibliography(req, res, projectId, message, tone) {
     const scoped = scopedFor(req)
     const projects = await scoped.listProjects()
-    const intro = `<p class="muted">${t('Findet Zitate ohne Eintrag, doppelte und unvollständige Einträge. Ohne KI, am Projekt ändert sich dabei nichts.')}</p>`
+    const intro = `<p class="muted">${t('Findet Zitate ohne Eintrag, doppelte und unvollständige Einträge. Ohne KI, am Projekt ändert sich dabei nichts.')}<br>${t('Als Zitat zählen Befehle wie <code>&#92;cite</code> oder <code>&#92;parencite</code>, auch selbst definierte. Von Hand getippte Verweise wie „Müller (2020)“ erkennt die Prüfung nicht.')}</p>`
     let results = ''
     if (projectId) {
       const project = await scoped.getProject(projectId)

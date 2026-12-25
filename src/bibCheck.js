@@ -2,7 +2,7 @@
 // entry, entries never cited, duplicates and missing fields. Works on plain
 // texts, so it needs neither Overleaf nor network access.
 
-import { groupEnd, isLatexPath, lineIndex, maskLatex } from './latexText.js'
+import { groupEnd, isLatexPath, isStylePath, lineIndex, maskLatex } from './latexText.js'
 
 const MAX_EMBEDDED = 20
 const NOT_ENTRIES = new Set(['comment', 'string', 'preamble'])
@@ -138,20 +138,148 @@ function readValue(text, start) {
 // Commands with "cite" in their name that take no keys
 const NOT_CITING = /^(set|re)?cite(style|text|reset|index|delim|setup|counter|trackertrue|trackerfalse)$|^(declare|new|renew|provide)\w*cite/i
 
-/** Citations, bibliography files and \bibitem keys of a LaTeX file. */
-export function scanLatex(text) {
-  const masked = maskLatex(text)
-  const lineAt = lineIndex(text)
-  const citations = []
-  const bibliographies = []
-  const bibitems = []
-  let citesAll = false
+const isCiting = name => /[Cc]ite/.test(name) ? !NOT_CITING.test(name) : name === 'bibentry'
 
-  const commandRe = /\\([A-Za-z]*[Cc]ite[A-Za-z]*|bibentry)\*?/g
+/**
+ * Commands that the author defined, from all files (texts already masked):
+ * Map(name → { body, args }), where args lists what each argument is,
+ * 'm' for {…} and 'o' for […]; null for \let and other plain aliases.
+ */
+export function findDefinitions(maskedTexts) {
+  const found = new Map()
+  const definitionRe =
+    /\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand|(New|Renew|Provide|Declare)DocumentCommand)\*?\s*(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))\s*|\\[gex]?def\s*\\([A-Za-z@]+)((?:#\d)*)\s*(?=\{)|\\let\s*\\([A-Za-z@]+)\s*=?\s*\\([A-Za-z@]+)/g
+  for (const text of maskedTexts) {
+    definitionRe.lastIndex = 0
+    let m
+    while ((m = definitionRe.exec(text))) {
+      if (m[6]) {
+        found.set(m[6], { body: `\\${m[7]}`, args: [] })
+        continue
+      }
+      const name = m[2] || m[3] || m[4]
+      let pos = definitionRe.lastIndex
+      let args = []
+      if (m[4]) args = Array(m[5].length / 2).fill('m')
+      else if (m[1]) {
+        // \NewDocumentCommand{\x}{s o m}{…}
+        const end = text[pos] === '{' ? groupEnd(text, pos) : -1
+        if (end === -1) continue
+        args = argumentTypes(text.slice(pos + 1, end - 1))
+        pos = skipSpace(text, end)
+      } else {
+        // \newcommand{\x}[2][default]{…}
+        const count = /\[\s*(\d)\s*\]\s*/y
+        count.lastIndex = pos
+        const c = count.exec(text)
+        if (c) {
+          args = Array(Number(c[1])).fill('m')
+          pos = count.lastIndex
+          if (text[pos] === '[' && groupEnd(text, pos) !== -1) {
+            args[0] = 'o'
+            pos = skipSpace(text, groupEnd(text, pos))
+          }
+        }
+      }
+      const end = text[pos] === '{' ? groupEnd(text, pos) : -1
+      if (end !== -1) found.set(name, { body: text.slice(pos + 1, end - 1), args })
+    }
+  }
+  return found
+}
+
+/** "s o m O{x} m" → ['s', 'o', 'm', 'o', 'm'] */
+function argumentTypes(spec) {
+  const types = []
+  for (let i = 0; i < spec.length; i++) {
+    const ch = spec[i]
+    if (/[\s+>!]/.test(ch)) continue
+    if (ch === '{') {
+      const end = groupEnd(spec, i)
+      if (end === -1) break
+      i = end - 1
+    } else types.push(ch === 's' ? 's' : ch === 'm' ? 'm' : 'o')
+  }
+  return types
+}
+
+/**
+ * Which arguments of the author's own commands hold citation keys:
+ * Map(name → [{ group, template }]): the group-th {…} (from 0) goes into
+ * template at #, e.g. "#" or "book:#". 'same' for another name of a citing
+ * command; an empty list for commands that do not cite.
+ */
+export function ownCitingCommands(definitions) {
+  const own = new Map()
+  // Definitions may build on each other, in any order: first only use what
+  // is known for sure, and when that leads no further, go by the names
+  let byName = false
+  for (let round = 0; round < 8; round++) {
+    let changed = false
+    for (const [name, { body, args }] of definitions) {
+      if (own.has(name)) continue
+      const alias = /^\s*\\([A-Za-z]+)\*?\s*$/.exec(body)?.[1]
+      if (alias && !args.length) {
+        // \let\oldcite\cite usually comes before \cite is changed
+        const target = isCiting(alias) ? 'same' : own.get(alias)
+        if (target && target.length) {
+          own.set(name, target)
+          changed = true
+        }
+        continue
+      }
+      const uses = []
+      for (const { raw } of citedGroups(body, own, byName ? undefined : definitions)) {
+        for (const part of raw.split(',')) {
+          const number = /^[^#\\{}]*#(\d)[^#\\{}]*$/.exec(part)?.[1]
+          if (!number || args[number - 1] !== 'm') continue
+          const group = args.slice(0, number - 1).filter(a => a === 'm').length
+          uses.push({ group, template: part.trim().replace(/#\d/, '#') })
+        }
+      }
+      if (uses.length) {
+        own.set(name, uses)
+        changed = true
+      }
+    }
+    if (!changed && byName) break
+    if (!changed) byName = true
+  }
+  // \citeneeded and the like: defined here, and nothing in them cites
+  for (const [name, { body }] of definitions) if (!own.has(name) && !/cite|@/i.test(body)) own.set(name, [])
+  return own
+}
+
+/** The {…} groups with citation keys in a text: [{ raw, offset, name }]. */
+function* citedGroups(masked, own = new Map(), definitions = new Map()) {
+  const commandRe = /\\([A-Za-z]+)\*?/g
   let m
   while ((m = commandRe.exec(masked))) {
     const name = m[1]
-    if (NOT_CITING.test(name)) continue
+    let rule = own.get(name)
+    if (rule === undefined) {
+      if (!isCiting(name)) continue
+      // Changed by the author, in a way that is not understood (yet)
+      if (definitions.has(name)) continue
+      rule = 'same'
+    }
+    if (rule !== 'same') {
+      const groups = []
+      let pos = commandRe.lastIndex
+      const needed = Math.max(-1, ...rule.map(u => u.group))
+      while (groups.length <= needed) {
+        const start = skipOptional(masked, pos, '[')
+        const end = masked[start] === '{' ? groupEnd(masked, start) : -1
+        if (end === -1) break
+        groups.push({ start: start + 1, text: masked.slice(start + 1, end - 1) })
+        pos = end
+      }
+      for (const { group, template } of rule) {
+        const g = groups[group]
+        if (g) yield { raw: g.text, offset: g.start, name, template }
+      }
+      continue
+    }
     const several = /cites$/i.test(name)
     let pos = commandRe.lastIndex
     let skipGroups = /volcites?$/i.test(name) ? 1 : 0
@@ -165,18 +293,36 @@ export function scanLatex(text) {
         skipGroups--
         continue
       }
-      let offset = start + 1
-      for (const part of masked.slice(start + 1, end - 1).split(',')) {
-        const key = part.trim()
-        if (key === '*' && name === 'nocite') citesAll = true
-        // "#1" and macros: the body of the author's own commands
-        else if (key && !/[#\\{}\s*]/.test(key)) {
-          citations.push({ key, line: lineAt(offset + part.indexOf(key)), command: name })
-        }
-        offset += part.length + 1
-      }
+      yield { raw: masked.slice(start + 1, end - 1), offset: start + 1, name, template: '#' }
       if (!several) break
       if (/volcites$/i.test(name)) skipGroups = 1
+    }
+  }
+}
+
+/**
+ * Citations, bibliography files and \bibitem keys of a LaTeX file. own: see
+ * ownCitingCommands.
+ */
+export function scanLatex(text, own = new Map()) {
+  const masked = maskLatex(text)
+  const lineAt = lineIndex(text)
+  const citations = []
+  const bibliographies = []
+  const bibitems = []
+  let citesAll = false
+
+  let m
+  for (const { raw, offset, name, template } of citedGroups(masked, own)) {
+    let at = offset
+    for (const part of raw.split(',')) {
+      const key = part.trim()
+      if (key === '*' && name === 'nocite') citesAll = true
+      // "#1" and macros: the body of the author's own commands
+      else if (key && !/[#\\{}\s*]/.test(key)) {
+        citations.push({ key: template.replace('#', () => key), line: lineAt(at + part.indexOf(key)), command: name })
+      }
+      at += part.length + 1
     }
   }
 
@@ -231,10 +377,10 @@ function skipSpace(text, pos) {
 }
 
 /** Skip spaces and [..] / (..) arguments. */
-function skipOptional(text, pos) {
+function skipOptional(text, pos, kinds = '[(') {
   for (;;) {
     pos = skipSpace(text, pos)
-    if (text[pos] !== '[' && text[pos] !== '(') return pos
+    if (!text[pos] || !kinds.includes(text[pos])) return pos
     const end = groupEnd(text, pos)
     if (end === -1) return pos
     pos = end
@@ -331,7 +477,9 @@ const MAX_USES = 5
  */
 export function checkBibliography(files, { mainPath = null } = {}) {
   const bibs = files.filter(f => /\.bib$/i.test(f.path)).map(f => ({ path: f.path, lineOffset: 0, ...parseBib(f.text) }))
-  const latex = files.filter(f => isLatexPath(f.path)).map(f => ({ path: f.path, ...scanLatex(f.text) }))
+  // Style files of the project only matter for the commands they define
+  const own = ownCitingCommands(findDefinitions(files.filter(f => isLatexPath(f.path) || isStylePath(f.path)).map(f => maskLatex(f.text))))
+  const latex = files.filter(f => isLatexPath(f.path)).map(f => ({ path: f.path, ...scanLatex(f.text, own) }))
   for (const file of latex) {
     for (const e of file.embedded) {
       bibs.push({ path: e.path, in: file.path, lineOffset: e.lineOffset, ...parseBib(e.text) })
