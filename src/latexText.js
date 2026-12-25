@@ -145,3 +145,8 @@ export function groupEnd(text, pos) {
 export function isLatexPath(path) {
   return /\.(tex|ltx|latex|rtex|rnw|tikz|pgf|inc)$/i.test(path)
 }
+
+/** Packages and classes, which may define the author's own commands. */
+export function isStylePath(path) {
+  return /\.(sty|cls)$/i.test(path)
+}

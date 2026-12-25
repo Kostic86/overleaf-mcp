@@ -169,3 +169,42 @@ test('sameWork spots a wrong DOI', () => {
   assert.equal(sameWork('Attention is all you need', 'Growth of wheat in Bavaria'), false)
   assert.equal(sameWork('', 'x'), null)
 })
+
+const citedKeys = (text, extra = []) => {
+  const files = [{ path: 'main.tex', text }, ...extra]
+  return checkBibliography([...files, { path: 'r.bib', text: '@misc{nothing, title={x}}' }]).undefinedCitations.map(c => `${c.key}@${c.usedAt[0]}`)
+}
+
+test('own citation commands are recognised by their definition', () => {
+  assert.deepEqual(citedKeys(String.raw`\newcommand{\quelle}[1]{(vgl.~\cite{#1})}
+\newcommand\seite[2]{\cite[S.~#1]{#2}}
+\newcommand{\opt}[2][siehe]{\parencite[#1]{#2}}
+\def\kurz#1#2{\footnote{#1: \cite{#2}}}
+\let\zit\cite
+\newcommand{\alias}{\textcite}
+\NewDocumentCommand{\neu}{s O{} m m}{\cite[#2]{#4}}
+\newcommand{\buch}[1]{\cite{book:#1}}
+\newcommand{\zwei}[2]{\cite{#1,#2}}
+\quelle{a,b} \seite{5}{c} \opt{d} \opt[cf.]{e} \kurz{Text}{f} \zit[S.~1]{g} \alias{h} \neu*[x]{no}{i}
+\buch{j} \zwei{k}{l}`), ['a@main.tex:10', 'b@main.tex:10', 'c@main.tex:10', 'd@main.tex:10', 'e@main.tex:10', 'f@main.tex:10', 'g@main.tex:10', 'h@main.tex:10', 'i@main.tex:10', 'book:j@main.tex:11', 'k@main.tex:11', 'l@main.tex:11'])
+})
+
+test('definitions build on each other and may be in other files', () => {
+  assert.deepEqual(
+    citedKeys('\\aussen{x}{a}\n\\quelle{b}', [
+      { path: 'my.sty', text: '\\newcommand{\\aussen}[2]{#1 \\quelle{#2}}\n% \\newcommand{\\quelle}[1]{#1}' },
+      { path: 'pre.tex', text: '\\newcommand{\\quelle}[1]{\\cite{#1}}' },
+    ]),
+    ['a@main.tex:1', 'b@main.tex:2']
+  )
+})
+
+test('own commands named like citations follow their definition', () => {
+  assert.deepEqual(citedKeys(String.raw`\newcommand{\citeneeded}{[?]} \newcommand{\pagecite}[2]{\cite[#1]{#2}}
+\newcommand{\nameonly}[1]{\textbf{#1}} \let\oldcite\cite \renewcommand{\cite}[1]{\oldcite{#1}}
+x\citeneeded{no} \pagecite{12}{a} \nameonly{no} \cite{b}`), ['a@main.tex:3', 'b@main.tex:3'])
+})
+
+test('commands that call each other in a circle do no harm', () => {
+  assert.deepEqual(citedKeys(String.raw`\newcommand{\p}[1]{\q{#1}}\newcommand{\q}[1]{\p{#1}} \p{x} \cite{a}`), ['a@main.tex:1'])
+})

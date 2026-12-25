@@ -5,7 +5,7 @@ import { OverleafError, normalisePath } from './overleaf.js'
 import { handle, projectArg, text } from './tools.js'
 import { BibtexError, fetchBibtex, normaliseDoi, parseEntry } from './bibtex.js'
 import { checkBibliography, entryDoi, fieldsToAdd, insertFields, missingFields, parseBib, sameWork, scanLatex } from './bibCheck.js'
-import { isLatexPath } from './latexText.js'
+import { isLatexPath, isStylePath } from './latexText.js'
 
 const MAX_BIB_FILE_BYTES = 10 * 1024 * 1024
 const MAX_LISTED = 100
@@ -45,7 +45,7 @@ export function compactReport(report) {
   return out
 }
 
-const bibliographyPaths = (path, type) => /\.bib$/i.test(path) || (type === 'doc' && isLatexPath(path))
+const bibliographyPaths = (path, type) => /\.bib$/i.test(path) || (type === 'doc' && (isLatexPath(path) || isStylePath(path)))
 
 export async function bibliographyReport(overleaf, project) {
   const files = await readDocs(overleaf, project, bibliographyPaths)
@@ -60,7 +60,7 @@ export function registerReferenceTools(server, overleaf) {
       description:
         'Check the citations and .bib files of a project without compiling: citations without an entry (with similar ' +
         'keys), entries never cited, duplicate keys and works, missing required fields, unknown entry types and ' +
-        'syntax problems, each with file and line. Looks at all LaTeX files of the project, also ones the main ' +
+        'syntax problems, each with file and line. Knows citation commands that the project defines itself. Looks at all LaTeX files of the project, also ones the main ' +
         'document does not include. Entries that lack fields and have a DOI can be filled in with complete_references.',
       inputSchema: { project: projectArg },
       annotations: { readOnlyHint: true },

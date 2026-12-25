@@ -1,6 +1,6 @@
 {
   "name": "overleaf-mcp",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "MCP server, admin pages and backups for self-hosted Overleaf Community Edition (sidecar container for the Overleaf Toolkit)",
   "keywords": [
     "overleaf",
