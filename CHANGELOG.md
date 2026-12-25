@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The menu entry in Overleaf is now called "AI & Tools" and leads to
+  `/mcp/tools`. `deploy/install.sh` renames its earlier entry and leaves names
+  you chose yourself alone.
+
 ## 1.6.1
 
 - The bibliography check recognises citation commands that a project defines

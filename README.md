@@ -213,8 +213,9 @@ in the toolkit.
 At `https://tex.example.org/mcp/keys` everybody who is logged in to Overleaf
 creates and revokes their own keys. The page shows a new key once and fills it
 into the instructions for claude.ai, ChatGPT and Claude Code. The install
-script adds a menu item "Claude & ChatGPT" to Overleaf that leads there
-(`OVERLEAF_HEADER_EXTRAS` in `config/variables.env`).
+script adds a menu item "AI & Tools" to Overleaf that leads to the tools and
+from there to the keys. To name it differently, change the text in
+`OVERLEAF_HEADER_EXTRAS` in `config/variables.env` and run `bin/up -d`.
 
 - A key acts as the user who made it, with that user's rights.
 - A key can be limited when it is created:

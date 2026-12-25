@@ -221,8 +221,9 @@ Unter `https://tex.example.org/mcp/keys` kann jede Person, die in Overleaf
 angemeldet ist, eigene Schlüssel erstellen und widerrufen. Die Seite zeigt
 den neuen Schlüssel einmal an und setzt ihn gleich in die Anleitungen für
 claude.ai und Claude Code ein. Das Installationsskript fügt in Overleaf
-den Menüpunkt „Claude & ChatGPT“ ein, der dorthin führt
-(`OVERLEAF_HEADER_EXTRAS` in `config/variables.env`).
+den Menüpunkt „AI & Tools“ ein, der zu den Werkzeugen und von dort zu den
+Schlüsseln führt. Für einen anderen Namen den Text in `OVERLEAF_HEADER_EXTRAS`
+in `config/variables.env` ändern und `bin/up -d` ausführen.
 
 - Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
   eigene Projekte und mit ihr geteilte, schreibgeschützte bleiben
