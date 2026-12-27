@@ -14,21 +14,17 @@ const MAX_COMPLETED = 20
 /** Texts of the project's documents whose path passes the filter. */
 export async function readDocs(overleaf, project, wanted) {
   const entries = overleaf.tree(project).filter(e => (e.type === 'doc' || e.type === 'file') && wanted(e.path, e.type))
-  const out = new Array(entries.length)
-  let next = 0
-  const worker = async () => {
-    while (next < entries.length) {
-      const i = next++
-      const entry = entries[i]
-      if (entry.type === 'doc') {
-        out[i] = { path: entry.path, id: entry.id, text: await overleaf.getDocText(project._id.toString(), entry.id) }
-      } else {
-        const buffer = await overleaf.getFileBuffer(project, entry)
-        out[i] = { path: entry.path, text: buffer.length > MAX_BIB_FILE_BYTES ? '' : buffer.toString('utf8') }
-      }
+  // One after another: document-updater answers parallel requests for one
+  // project far more slowly (see buildCompileRequest)
+  const out = []
+  for (const entry of entries) {
+    if (entry.type === 'doc') {
+      out.push({ path: entry.path, id: entry.id, text: await overleaf.getDocText(project._id.toString(), entry.id) })
+    } else {
+      const buffer = await overleaf.getFileBuffer(project, entry)
+      out.push({ path: entry.path, text: buffer.length > MAX_BIB_FILE_BYTES ? '' : buffer.toString('utf8') })
     }
   }
-  await Promise.all(Array.from({ length: Math.min(8, entries.length) }, worker))
   return out
 }
 
