@@ -6,7 +6,7 @@ import { OverleafError, normalisePath } from './overleaf.js'
 import { summariseLog } from './latexlog.js'
 import { copyProject } from './copyProject.js'
 import { replacementOp } from './textops.js'
-import { MAX_PAGES_PER_CALL, PageSpecError, openPdf, parsePages, renderPage } from './pdfrender.js'
+import { MAX_PAGES_PER_CALL, PageSpecError, closePdf, openPdf, parsePages, renderPage } from './pdfrender.js'
 
 const IMAGE_TYPES = {
   png: 'image/png',
@@ -646,7 +646,7 @@ export function registerTools(server, overleaf, config, compiles, templates) {
         }
         return { content }
       } finally {
-        await pdf.destroy()
+        await closePdf(pdf)
       }
     })
   )

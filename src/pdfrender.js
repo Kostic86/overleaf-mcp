@@ -45,7 +45,7 @@ export function parsePages(spec, pageCount) {
   return [...pages].sort((a, b) => a - b)
 }
 
-/** Open a PDF from a buffer. Call destroy() on the result when done. */
+/** Open a PDF from a buffer. Call closePdf() on the result when done. */
 export async function openPdf(buffer) {
   return getDocument({
     data: new Uint8Array(buffer),
@@ -55,6 +55,11 @@ export async function openPdf(buffer) {
     isEvalSupported: false,
     verbosity: 0,
   }).promise
+}
+
+/** Free what openPdf took (pdf.js 6 does this on the loading task). */
+export async function closePdf(pdf) {
+  await pdf.loadingTask.destroy()
 }
 
 /**
