@@ -193,3 +193,17 @@ test('read-only keys cannot change documents this way either', async () => {
   const view = overleaf.forUser(new ObjectId(), { readOnly: true })
   await assert.rejects(view.changeDocText(projectId, docId, { lines: ['a'], version: 1 }, 'b'), /read-only/)
 })
+
+test('an operation the caller built is sent as it is, a wrong one is replaced', async () => {
+  const { view, redis } = fakeOverleaf({ text: 'aaa bbb aaa' })
+  const read = await view.getDoc(projectId, docId)
+  // Replace the second "aaa": a diff of the whole text could pick either
+  const known = [{ p: 8, d: 'aaa' }, { p: 8, i: 'ccc' }]
+  await view.changeDocText(projectId, docId, read, 'aaa bbb ccc', known)
+  assert.deepEqual(JSON.parse(redis.pushed[0][1]).op, known)
+
+  const second = fakeOverleaf({ text: 'one two' })
+  const wrong = [{ p: 0, d: 'xyz' }]
+  await second.view.changeDocText(projectId, docId, await second.view.getDoc(projectId, docId), 'one three', wrong)
+  assert.equal(second.doc.text, 'one three')
+})

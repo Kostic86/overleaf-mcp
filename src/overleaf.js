@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto'
 import { MongoClient, ObjectId } from 'mongodb'
 import { createClient as createRedisClient } from 'redis'
-import { docHash, textOp } from './textops.js'
+import { applyTextOp, docHash, textOp } from './textops.js'
 
 export class OverleafError extends Error {}
 
@@ -103,6 +103,15 @@ async function checkResponse(res, what) {
     )
   }
   return res
+}
+
+/** Whether op turns text into expected (a check on an operation built elsewhere). */
+function opGives(text, op, expected) {
+  try {
+    return applyTextOp(text, op) === expected
+  } catch {
+    return false
+  }
 }
 
 function toObjectId(id) {
@@ -783,8 +792,12 @@ export class Overleaf {
    * same moment) when the document is not a plain text OT document, when
    * Redis cannot be reached, or when document-updater does not take
    * operations this way (another Overleaf version, OT_EDITS=false).
+   *
+   * knownOp, if given, is the operation the caller built itself (edit_file
+   * knows where its replacements go); it is used when it does produce
+   * newText, so the whole document need not be compared.
    */
-  async changeDocText(projectId, docId, doc, newText) {
+  async changeDocText(projectId, docId, doc, newText, knownOp = null) {
     this.assertKeyMayChange(projectId)
     const oldText = doc.lines.join('\n')
     if (oldText === newText) return 'unchanged'
@@ -795,7 +808,8 @@ export class Overleaf {
       Number.isInteger(doc.version)
     if (canUseOt) {
       try {
-        await this.submitTextOp(projectId, docId, doc.version, textOp(oldText, newText), docHash(newText))
+        const op = knownOp && opGives(oldText, knownOp, newText) ? knownOp : textOp(oldText, newText)
+        await this.submitTextOp(projectId, docId, doc.version, op, docHash(newText))
         return 'ot'
       } catch (err) {
         if (!(err instanceof EditNotProcessedError)) throw err
@@ -1020,23 +1034,6 @@ export class Overleaf {
   async buildCompileRequest(project, { rootPath, compiler, draft = false } = {}) {
     const projectId = project._id.toString()
     const entries = this.tree(project)
-    const resources = []
-
-    for (const entry of entries) {
-      if (entry.type === 'doc') {
-        resources.push({
-          path: entry.path,
-          content: await this.getDocText(projectId, entry.id),
-        })
-      } else if (entry.type === 'file') {
-        resources.push({
-          path: entry.path,
-          url: await this.blobUrl(project, entry.hash),
-          modified: entry.created ? new Date(entry.created).getTime() : undefined,
-        })
-      }
-    }
-
     const rootResourcePath = rootPath ? normalisePath(rootPath) : this.rootDocPath(project)
     if (!rootResourcePath) {
       throw new OverleafError(
@@ -1050,6 +1047,22 @@ export class Overleaf {
     const usedCompiler = compiler || project.compiler || 'pdflatex'
     if (!VALID_COMPILERS.includes(usedCompiler)) {
       throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
+    }
+
+    // One after another on purpose: document-updater answers requests for
+    // several docs of a project at once far more slowly (measured with
+    // Overleaf 6.3.4: 41 docs in 0.1 s one by one, 2.5 to 4.5 s eight at a time)
+    const resources = []
+    for (const entry of entries) {
+      if (entry.type === 'doc') {
+        resources.push({ path: entry.path, content: await this.getDocText(projectId, entry.id) })
+      } else if (entry.type === 'file') {
+        resources.push({
+          path: entry.path,
+          url: await this.blobUrl(project, entry.hash),
+          modified: entry.created ? new Date(entry.created).getTime() : undefined,
+        })
+      }
     }
 
     const request = {

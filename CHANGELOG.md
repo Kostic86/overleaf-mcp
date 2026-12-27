@@ -5,6 +5,19 @@
 - The menu entry in Overleaf is now called "AI & Tools" and leads to
   `/mcp/tools`. `deploy/install.sh` renames its earlier entry and leaves names
   you chose yourself alone.
+- `edit_file` builds the change from the replacements themselves instead of
+  comparing the whole document. Replacing a long passage took seconds before
+  (25,000 characters: 40 s against Overleaf 6.3.4), during which the server answered nobody
+  else; it now takes 0.2 s. Other changes sent as operations
+  (`add_reference`, `complete_references`, Zotero import) compare by lines
+  first and spend at most 0.1 s on it.
+- `check_bibliography`, `complete_references`, `lint_latex`, the Zotero import
+  and the same checks on `/mcp/tools` read the project's documents one after
+  another again. Document-updater answers several requests for one project
+  at once much more slowly: with 41 documents a check took 2.5 to 4.5 s, now
+  about 0.1 s.
+- A compile with a missing main file or an unknown compiler is refused before
+  the documents are read.
 - Tested with Overleaf Community Edition 6.4.2 (smoke test, self-check and
   update from 6.4.1).
 
