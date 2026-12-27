@@ -1,15 +1,16 @@
 # overleaf-mcp
 
-**English** · [Deutsch](README.de.md)
+**English** · [Deutsch](README.de.md) · [Website](https://ovrlf.rky.sh)
 
 > Unofficial: this project is not affiliated with or endorsed by Overleaf.
 > "Overleaf" is a trademark of Digital Science.
 
-An MCP server for **self-hosted Overleaf Community Edition** that runs as a
-sidecar container next to an [Overleaf Toolkit](https://github.com/overleaf/toolkit)
-installation. It lets Claude, ChatGPT and other MCP clients read, edit and
-compile Overleaf projects, and it adds the admin pages and backups that the
-Community Edition lacks. Overleaf itself stays the official, unmodified image.
+**Let Claude and ChatGPT write in your own Overleaf.** overleaf-mcp is a free
+add-on for **self-hosted Overleaf Community Edition**. Assistants read, edit
+and compile your LaTeX projects while you watch, and admins get the pages the
+Community Edition leaves out. It runs as one extra container next to an
+[Overleaf Toolkit](https://github.com/overleaf/toolkit) installation; Overleaf
+itself stays the official, unmodified image.
 
 - **For everybody on the server:** each Overleaf user creates personal keys at
   `/mcp/keys`, optionally read-only, limited to some projects or with an
@@ -18,10 +19,13 @@ Community Edition lacks. Overleaf itself stays the official, unmodified image.
   so people with the project open see them immediately. Reads always get the
   current text, including unsaved edits from open editors.
 - **Works in the browser:** claude.ai and ChatGPT connect with a URL; nothing
-  is installed on anybody's computer.
+  is installed on anybody's computer. Claude Code and other MCP clients work
+  too.
+- **Bibliography and Zotero:** check citations, fetch BibTeX by DOI, and
+  compare a paper with your own Zotero library.
 - **For admins:** lists of users and projects, user actions (password links,
   admin rights, revoking keys), a log of all MCP calls, a status page with a
-  self-check, and daily backups.
+  self-check, notifications and daily backups.
 
 Tested with Overleaf CE 6.3.4, 6.4.0 and 6.4.2 (Overleaf Toolkit). The web pages are in English
 and German: each visitor gets their browser's language (English for any other),
@@ -31,7 +35,31 @@ The pages follow the system's light or dark mode, with a button at the top.
 
 ![Personal keys page](docs/keys.png)
 
+## What you can ask for
+
+| You say | What happens |
+| --- | --- |
+| "Compile it and fix the errors." | Errors come back with file and line. The assistant can also look at the finished PDF pages. |
+| "Is my bibliography complete?" | Finds citations without an entry, unused and duplicate entries, and fills in missing fields from the DOI. |
+| "Add the papers from my Zotero collection." | Each person connects their own Zotero. The server only reads from it. |
+| "What from my Zotero is still missing in this paper and would fit?" | Compares the project's bibliography with the whole library or one collection, also with thousands of works. |
+| "What changed since Monday? Put chapter 2 back." | Reads the version history, compares versions and restores single files. That can be undone too. |
+| "Start my thesis from the template." | Admins offer projects as templates; everybody can start from them. |
+| "Only read, don't change anything." | Keys can be read-only, limited to some projects, or expire. You see what your assistants did. |
+
+Checks, Zotero and templates also work in the browser without any AI, see
+[Tools in the browser](#tools-in-the-browser).
+
 ## Tools
+
+37 tools in five groups. A key only reaches projects its user can access;
+projects the user may only read stay read-only. Keys can be limited further,
+see [Personal keys](#personal-keys).
+
+<details>
+<summary>Show all tools</summary>
+
+**Files**
 
 | Tool | Purpose |
 | --- | --- |
@@ -43,37 +71,56 @@ The pages follow the system's light or dark mode, with a button at the top.
 | `write_file` | Create or replace a text file; missing folders are created |
 | `upload_file` | Upload a binary file (image, PDF figure …) as Base64 |
 | `create_upload_link` | A link, valid for 15 minutes, to which the client sends one binary file with `curl --upload-file` (no Base64 through the model) |
+| `move_file` | Move or rename a file or folder |
 | `delete_file` | Delete a file or folder |
+
+**Projects**
+
+| Tool | Purpose |
+| --- | --- |
 | `create_project` | Create a project, optionally with content for `main.tex` or from a template |
 | `list_templates` | The templates that admins offer (see [Admin pages](#admin-pages)) |
+| `copy_project` | Copy a project with all files |
+| `rename_project` | Rename a project (owner only) |
+| `set_main_document` | Set the main document |
 | `trash_project` | Move a project to the user's Overleaf trash (can be restored) |
 | `restore_project` | Take a project out of the trash |
-| `set_main_document` | Set the main document |
+
+**Compiling and checking**
+
+| Tool | Purpose |
+| --- | --- |
 | `compile` | Compile; returns the status, errors with file and line, warnings, over/underfull boxes and a PDF link |
 | `view_pdf` | Pages of the compiled PDF as images, to check the layout (up to 5 per call) |
-| `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
-| `post_chat_message` | Write to the project chat, e.g. suggestions instead of direct changes; shows up live in open editors |
-| `list_history` | Version history: who changed which files when, named versions |
-| `read_file_version` | Read a file as it was at a version |
-| `diff_file` | Compare two versions of a file (unified diff) |
-| `restore_file` | Restore a file to an earlier version (as a new change, so it can be undone) |
-| `label_version` | Name a version, e.g. before larger changes |
+| `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
+| `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
 | `word_count` | Count words like Overleaf's word count (texcount), including unsaved changes |
-| `move_file` | Move or rename a file or folder |
-| `rename_project` | Rename a project (owner only) |
-| `copy_project` | Copy a project with all files |
+| `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
+
+**Bibliography and Zotero**
+
+| Tool | Purpose |
+| --- | --- |
 | `add_reference` | Fetch BibTeX for DOIs (arXiv too) and add it to the `.bib` file |
 | `check_bibliography` | Citations without an entry, entries never cited, duplicates, missing fields and syntax problems, with file and line |
 | `complete_references` | Fill in missing fields of `.bib` entries from their DOI; existing fields stay as they are |
 | `list_zotero_libraries`, `search_zotero` | Look into the user's Zotero library and groups (see [Zotero](#zotero)) |
 | `compare_with_zotero` | Compare a project's `.bib` files with Zotero (library or collection): what is already there, what is missing, what is not in Zotero |
 | `import_from_zotero` | Add works or a whole collection from Zotero to the `.bib` file |
-| `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
-| `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
-| `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
 
-A key only reaches projects its user can access; projects the user may only
-read stay read-only. Keys can be limited further, see below.
+**History and chat**
+
+| Tool | Purpose |
+| --- | --- |
+| `list_history` | Version history: who changed which files when, named versions |
+| `read_file_version` | Read a file as it was at a version |
+| `diff_file` | Compare two versions of a file (unified diff) |
+| `restore_file` | Restore a file to an earlier version (as a new change, so it can be undone) |
+| `label_version` | Name a version, e.g. before larger changes |
+| `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
+| `post_chat_message` | Write to the project chat, e.g. suggestions instead of direct changes; shows up live in open editors |
+
+</details>
 
 ## How it works
 
