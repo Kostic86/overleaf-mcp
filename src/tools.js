@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { OverleafError, normalisePath } from './overleaf.js'
 import { summariseLog } from './latexlog.js'
 import { copyProject } from './copyProject.js'
+import { replacementOp } from './textops.js'
 import { MAX_PAGES_PER_CALL, PageSpecError, openPdf, parsePages, renderPage } from './pdfrender.js'
 
 const IMAGE_TYPES = {
@@ -357,6 +358,9 @@ export function registerTools(server, overleaf, config, compiles, templates) {
 
       const doc = await overleaf.getDoc(projectId, entry.id)
       let content = doc.lines.join('\n')
+      // The operation is built from the replacements themselves: their
+      // places are known, so the whole document need not be compared
+      const op = []
       edits.forEach(({ old_text, new_text }, i) => {
         const count = countOccurrences(content, old_text)
         if (count !== 1) {
@@ -364,11 +368,13 @@ export function registerTools(server, overleaf, config, compiles, templates) {
             `Edit ${i + 1}: old_text occurs ${count} times, it must occur exactly once. Nothing was changed.`
           )
         }
-        content = content.replace(old_text, () => new_text)
+        const at = content.indexOf(old_text)
+        op.push(...replacementOp(at, old_text, new_text))
+        content = content.slice(0, at) + new_text + content.slice(at + old_text.length)
       })
       // Sent as an operation on the version read above, so text others
       // type meanwhile is merged in, not overwritten
-      await overleaf.changeDocText(projectId, entry.id, doc, content)
+      await overleaf.changeDocText(projectId, entry.id, doc, content, op)
       return text(`Applied ${edits.length} edit(s) to ${entry.path}`)
     })
   )

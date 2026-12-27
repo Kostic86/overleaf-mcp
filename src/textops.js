@@ -5,55 +5,118 @@
 // of the document after the previous components, like JavaScript strings.
 
 import { createHash } from 'node:crypto'
-import { diffChars } from 'diff'
+import { diffChars, diffLines } from 'diff'
 
-// Beyond this many changed characters the character diff gets slow; the
-// change is then sent as one replacement of the differing middle part
-const MAX_DIFF_EDIT_LENGTH = 20000
+// The character diff takes time that grows with the length of the text
+// times the number of changes, and it blocks the whole server while it
+// runs. It is only used on differing parts up to this many characters
+// (old and new together); larger changes are first split by lines, and
+// what is still too large is sent as one replacement.
+const CHAR_DIFF_LIMIT = 4000
+// Beyond this many changed lines the line diff is skipped as well
+const MAX_LINE_EDIT_LENGTH = 2000
+// Time all diffs for one operation may take together, in milliseconds;
+// once it is used up, the remaining changes become single replacements
+const DIFF_TIME_BUDGET_MS = 100
 
-/** One replacement of everything between the common start and end. */
-function replaceMiddle(oldText, newText) {
+/** Length of the common start and the common end of a and b. */
+function commonEnds(a, b) {
   let start = 0
-  const max = Math.min(oldText.length, newText.length)
-  while (start < max && oldText[start] === newText[start]) start++
+  const max = Math.min(a.length, b.length)
+  while (start < max && a[start] === b[start]) start++
   let end = 0
-  while (
-    end < max - start &&
-    oldText[oldText.length - 1 - end] === newText[newText.length - 1 - end]
-  ) end++
+  while (end < max - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  return { start, end }
+}
+
+/** Add a component, joining it to the previous one where they touch. */
+function push(op, component) {
+  const last = op[op.length - 1]
+  if (component.i !== undefined && last?.i !== undefined && last.p + last.i.length === component.p) {
+    last.i += component.i
+  } else if (component.d !== undefined && last?.d !== undefined && last.p === component.p) {
+    last.d += component.d
+  } else {
+    op.push(component)
+  }
+}
+
+/**
+ * Add the components that turn oldPart, found at pos in the text as the
+ * previous components left it, into newPart, using diffs until deadline
+ * (a performance.now() time). byLines: whether a large
+ * change may still be split by lines (once is enough).
+ */
+function change(op, pos, oldPart, newPart, deadline, byLines = true) {
+  const { start, end } = commonEnds(oldPart, newPart)
+  const a = oldPart.slice(start, oldPart.length - end)
+  const b = newPart.slice(start, newPart.length - end)
+  let at = pos + start
+  if (!a && !b) return
+  const timeout = deadline - performance.now()
+  if (timeout <= 0) {
+    // No time left: one replacement
+  } else if (a.length + b.length <= CHAR_DIFF_LIMIT) {
+    const parts = diffChars(a, b, { maxEditLength: CHAR_DIFF_LIMIT, timeout })
+    if (parts) {
+      for (const part of parts) {
+        if (part.added) {
+          push(op, { p: at, i: part.value })
+          at += part.value.length
+        } else if (part.removed) {
+          push(op, { p: at, d: part.value })
+        } else {
+          at += part.value.length
+        }
+      }
+      return
+    }
+  } else if (byLines && (a.includes('\n') || b.includes('\n'))) {
+    const parts = diffLines(a, b, { maxEditLength: MAX_LINE_EDIT_LENGTH, timeout })
+    if (parts && parts.length > 1) {
+      // Each run of removed and added lines is a change of its own
+      let removed = ''
+      let added = ''
+      const flush = () => {
+        if (removed || added) change(op, at, removed, added, deadline, false)
+        at += added.length
+        removed = added = ''
+      }
+      for (const part of parts) {
+        if (part.added) added += part.value
+        else if (part.removed) removed += part.value
+        else {
+          flush()
+          at += part.value.length
+        }
+      }
+      flush()
+      return
+    }
+  }
+  if (a) push(op, { p: at, d: a })
+  if (b) push(op, { p: at, i: b })
+}
+
+/**
+ * The operation that turns oldText into newText, with components as small
+ * as a diff finds them, so that text others type at the same time ends up
+ * in the right place. The time it takes is bounded: large changes become
+ * larger components.
+ */
+export function textOp(oldText, newText) {
   const op = []
-  const deleted = oldText.slice(start, oldText.length - end)
-  const inserted = newText.slice(start, newText.length - end)
-  if (deleted) op.push({ p: start, d: deleted })
-  if (inserted) op.push({ p: start, i: inserted })
+  if (oldText !== newText) change(op, 0, oldText, newText, performance.now() + DIFF_TIME_BUDGET_MS)
   return op
 }
 
 /**
- * The operation that turns oldText into newText, as small as a character
- * diff finds it, so that text others type at the same time ends up in the
- * right place.
+ * The operation that replaces oldPart, found at position at, by newPart.
+ * For edits whose place is known, without comparing the whole document.
  */
-export function textOp(oldText, newText) {
-  if (oldText === newText) return []
-  const parts = diffChars(oldText, newText, { maxEditLength: MAX_DIFF_EDIT_LENGTH })
-  if (!parts) return replaceMiddle(oldText, newText)
+export function replacementOp(at, oldPart, newPart) {
   const op = []
-  let pos = 0
-  for (const part of parts) {
-    if (part.added) {
-      const last = op[op.length - 1]
-      if (last?.i !== undefined && last.p + last.i.length === pos) last.i += part.value
-      else op.push({ p: pos, i: part.value })
-      pos += part.value.length
-    } else if (part.removed) {
-      const last = op[op.length - 1]
-      if (last?.d !== undefined && last.p === pos) last.d += part.value
-      else op.push({ p: pos, d: part.value })
-    } else {
-      pos += part.value.length
-    }
-  }
+  change(op, at, oldPart, newPart, performance.now() + DIFF_TIME_BUDGET_MS)
   return op
 }
 
