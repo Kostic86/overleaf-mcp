@@ -5,6 +5,8 @@
 - The menu entry in Overleaf is now called "AI & Tools" and leads to
   `/mcp/tools`. `deploy/install.sh` renames its earlier entry and leaves names
   you chose yourself alone.
+- Tested with Overleaf Community Edition 6.4.2 (smoke test, self-check and
+  update from 6.4.1).
 
 ## 1.6.1
 
