@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { openPdf, parsePages, renderPage, PageSpecError, MAX_PAGES_PER_CALL } from '../src/pdfrender.js'
+import { closePdf, openPdf, parsePages, renderPage, PageSpecError, MAX_PAGES_PER_CALL } from '../src/pdfrender.js'
 
 test('parsePages accepts single pages, ranges and lists', () => {
   assert.deepEqual(parsePages(undefined, 3), [1])
@@ -25,6 +25,6 @@ test('renders a page of a LaTeX PDF as PNG', async () => {
     assert.equal(image.width, 596)
     assert.ok(Buffer.from(image.data, 'base64').subarray(1, 4).toString() === 'PNG')
   } finally {
-    await pdf.destroy()
+    await closePdf(pdf)
   }
 })

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
 
 - New tool `compare_with_zotero`: compares the `.bib` files of a project with
   the Zotero library or one collection and lists which works are already
@@ -28,6 +28,15 @@
   the documents are read.
 - Tested with Overleaf Community Edition 6.4.2 (smoke test, self-check and
   update from 6.4.1).
+- Compiles no longer fail with "HTTP 423" when another one of the same
+  project is running, for example when an assistant calls `compile`,
+  `word_count` and `view_pdf` at once. Compiles of one project through this
+  server wait for each other; when the compile service is still busy, the
+  server waits and asks again for up to a minute.
+- pdf.js 6 for `view_pdf` (pdf.js 5 has a security advisory, GHSA-hq66-cqwq-w95j, about opening
+  malicious PDFs). It needs Node.js 22.13 or newer; the Docker image already
+  has it, Node.js 20 is no longer supported. Smaller updates of the MCP SDK,
+  MongoDB driver and nodemailer.
 
 ## 1.6.1
 

@@ -114,6 +114,10 @@ function opGives(text, op, expected) {
   }
 }
 
+// Waits before trying a compile again that the CLSI turned down because
+// another one runs (about one minute in all)
+const CLSI_BUSY_RETRY_MS = [1000, 2000, 4000, 8000, 15000, 15000, 15000]
+
 function toObjectId(id) {
   return id instanceof ObjectId ? id : new ObjectId(String(id))
 }
@@ -126,7 +130,7 @@ export class Overleaf {
     this.userId = null
     this.blobUrlCache = new Map()
     // Shared by all views from forUser(), which only set their own userId
-    this.shared = { redis: null, redisConnecting: null, eventCount: 0 }
+    this.shared = { redis: null, redisConnecting: null, eventCount: 0, clsiQueues: new Map() }
   }
 
   async connect() {
@@ -1030,6 +1034,47 @@ export class Overleaf {
   // Compiling (CLSI)
   // ---------------------------------------------------------------------
 
+  /**
+   * POST to the CLSI for a project. The CLSI runs one compile (or word
+   * count) per project folder at a time and answers 423 to a second one, and
+   * 503 when it already runs as many as it may. So requests from this
+   * server for the same project wait for each other, and a 423 or 503 from
+   * elsewhere (a second container) is tried again for a while.
+   */
+  async _clsiPost(projectId, path, body, { what, timeoutMs }) {
+    const queues = this.shared.clsiQueues
+    const previous = queues.get(projectId) || Promise.resolve()
+    const run = previous.catch(() => {}).then(() => this._clsiPostRetrying(path, body, { what, timeoutMs }))
+    const tail = run.catch(() => {})
+    queues.set(projectId, tail)
+    tail.then(() => {
+      if (queues.get(projectId) === tail) queues.delete(projectId)
+    })
+    return run
+  }
+
+  async _clsiPostRetrying(path, body, { what, timeoutMs }) {
+    const delays = this.config.clsiBusyRetryMs ?? CLSI_BUSY_RETRY_MS
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`${this.config.clsiUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (res.status !== 423 && res.status !== 503) return await checkResponse(res, what)
+      await res.body?.cancel()
+      if (attempt >= delays.length) {
+        throw new OverleafError(
+          res.status === 423
+            ? `${what} failed: another compile of this project is still running. Try again in a minute.`
+            : `${what} failed: the compile service is busy with other projects. Try again in a minute.`
+        )
+      }
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]))
+    }
+  }
+
   /** The compile request for the CLSI with the project's current content. */
   async buildCompileRequest(project, { rootPath, compiler, draft = false } = {}) {
     const projectId = project._id.toString()
@@ -1086,13 +1131,10 @@ export class Overleaf {
     const projectId = project._id.toString()
     const { request, rootResourcePath, usedCompiler } = await this.buildCompileRequest(project, options)
 
-    const res = await fetch(`${this.config.clsiUrl}/project/${projectId}/compile`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout((this.config.compileTimeoutSeconds + 60) * 1000),
+    const res = await this._clsiPost(projectId, `/project/${projectId}/compile`, request, {
+      what: 'Compiling',
+      timeoutMs: (this.config.compileTimeoutSeconds + 60) * 1000,
     })
-    await checkResponse(res, 'Compiling')
     const { compile } = await res.json()
 
     const outputFiles = (compile.outputFiles || []).map(file => ({
@@ -1122,17 +1164,13 @@ export class Overleaf {
   async wordCount(project, file) {
     const projectId = project._id.toString()
     const { request, rootResourcePath } = await this.buildCompileRequest(project, { rootPath: file })
-    const url = new URL(`${this.config.clsiUrl}/project/${projectId}/wordcount`)
+    const url = new URL(`/project/${projectId}/wordcount`, 'http://clsi')
     url.searchParams.set('file', rootResourcePath)
     if (project.imageName) url.searchParams.set('image', project.imageName)
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(120 * 1000),
+    const res = await this._clsiPost(projectId, url.pathname + url.search, request, {
+      what: 'Counting words',
+      timeoutMs: 120 * 1000,
     })
-    if (res.status === 423) throw new OverleafError('A compile is running; try again in a moment')
-    await checkResponse(res, 'Counting words')
     const { texcount } = await res.json()
     return { file: rootResourcePath, ...texcount }
   }
