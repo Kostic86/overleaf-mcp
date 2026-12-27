@@ -171,7 +171,7 @@ export class ZoteroClient {
   }
 
   /** Works matching a search, newest changes first. */
-  async search(library, { query, everything = false, collection, limit = 25 } = {}) {
+  async search(library, { query, everything = false, collection, limit = 25, start } = {}) {
     const base = collection ? `${library.path}/collections/${collection.key}` : library.path
     const { data, total } = await this.request(`${base}/items/top`, {
       q: query || undefined,
@@ -179,8 +179,37 @@ export class ZoteroClient {
       itemType: NOT_WORKS,
       sort: 'dateModified',
       limit,
+      start: start || undefined,
     })
-    return { items: data.filter(isWork), total }
+    return { items: data.filter(isWork), total, fetched: data.length }
+  }
+
+  /**
+   * Works of a library or collection (without its subcollections), page by
+   * page up to max, newest changes first. include: e.g. "data,bibtex".
+   */
+  async works(library, { collection, query, max, include } = {}) {
+    const base = collection ? `${library.path}/collections/${collection.key}` : library.path
+    const items = []
+    let total = 0
+    let complete = false
+    for (let start = 0; items.length < max; start += PAGE) {
+      const page = await this.request(`${base}/items/top`, {
+        q: query || undefined,
+        qmode: query ? 'titleCreatorYear' : undefined,
+        itemType: NOT_WORKS,
+        sort: 'dateModified',
+        include,
+        limit: PAGE,
+        start,
+      })
+      total = page.total
+      items.push(...page.data.filter(isWork))
+      complete = !page.data.length || start + page.data.length >= total
+      if (complete) break
+    }
+    // complete: every work there is was looked at
+    return { items: items.slice(0, max), total, complete: complete && items.length <= max }
   }
 
   /** Works with their BibTeX or biblatex export, by item keys. */
@@ -196,20 +225,7 @@ export class ZoteroClient {
 
   /** All works of a collection (without its subcollections), up to max. */
   async exportCollection(library, collection, format, max) {
-    const items = []
-    let total = 0
-    for (let start = 0; items.length < max; start += PAGE) {
-      const page = await this.request(`${library.path}/collections/${collection.key}/items/top`, {
-        itemType: NOT_WORKS,
-        include: `data,${format}`,
-        limit: PAGE,
-        start,
-      })
-      total = page.total
-      items.push(...page.data.filter(isWork))
-      if (!page.data.length || start + page.data.length >= total) break
-    }
-    return { items: items.slice(0, max), total }
+    return this.works(library, { collection, max, include: `data,${format}` })
   }
 }
 

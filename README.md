@@ -66,6 +66,7 @@ The pages follow the system's light or dark mode, with a button at the top.
 | `check_bibliography` | Citations without an entry, entries never cited, duplicates, missing fields and syntax problems, with file and line |
 | `complete_references` | Fill in missing fields of `.bib` entries from their DOI; existing fields stay as they are |
 | `list_zotero_libraries`, `search_zotero` | Look into the user's Zotero library and groups (see [Zotero](#zotero)) |
+| `compare_with_zotero` | Compare a project's `.bib` files with Zotero (library or collection): what is already there, what is missing, what is not in Zotero |
 | `import_from_zotero` | Add works or a whole collection from Zotero to the `.bib` file |
 | `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
 | `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
@@ -245,6 +246,8 @@ own Zotero on `/mcp/keys` with a Zotero API key (the page links to the right
 form on zotero.org). Their assistants can then search the library and groups
 and take works over into a project's `.bib` file, in BibTeX or biblatex as the
 project needs. Citation keys pinned in Zotero or by Better BibTeX are kept.
+They can also compare a project with Zotero, for example: "What from my
+Zotero collection is still missing in this paper and would fit?"
 
 - The server only reads from Zotero, and a read-only Zotero key is enough.
 - The Zotero key is stored encrypted in MongoDB (`mcpZotero`) with a key
@@ -264,6 +267,8 @@ can use some of the tools without an assistant, so without AI and its costs:
 - **Check LaTeX:** broken references, missing files, obsolete commands,
   typography.
 - **Zotero:** pick works or a whole collection and add them to a project.
+  Works already in the project are marked; "Only what the project is missing"
+  compares up to 1,000 works and lists the rest.
 - **Templates:** start a project from a template.
 
 People see and change only what they may in Overleaf. `WEB_TOOLS=false` turns

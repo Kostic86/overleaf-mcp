@@ -12,13 +12,15 @@ import { OverleafError, WRITE_LEVELS } from './overleaf.js'
 import { bibliographyReport, registerReferenceTools } from './referenceTools.js'
 import { lintProject } from './lintTools.js'
 import { registerTools } from './tools.js'
-import { registerZoteroTools } from './zoteroTools.js'
+import { projectBibliography, registerZoteroTools } from './zoteroTools.js'
 import { ZoteroClient, ZoteroError, describeItem } from './zotero.js'
 import { N, t } from './i18n.js'
 
 const BASE = '/mcp/tools'
 const MAX_SHOWN = 50
 const ZOTERO_SHOWN = 50
+// For "only missing" the page looks further into Zotero than it shows
+const ZOTERO_COMPARED = 1000
 
 const PAGES = [
   { key: 'bibliography', label: N('Literatur prüfen') },
@@ -301,9 +303,9 @@ export function toolsRouter({ config, overleaf, zotero, templates, limiter }) {
 
   // ---- Zotero --------------------------------------------------------
 
-  async function showZotero(req, res, { projectId, library = '', collection = '', query = '', message, tone }) {
+  async function showZotero(req, res, { projectId, library = '', collection = '', query = '', show = '', message, tone }) {
     const scoped = scopedFor(req)
-    const intro = `<p class="muted">${t('Übernimmt Werke aus deinem Zotero in die <code>.bib</code>-Datei eines Projekts. Was schon drinsteht, wird übersprungen.')}</p>`
+    const intro = `<p class="muted">${t('Übernimmt Werke aus deinem Zotero in die <code>.bib</code>-Datei eines Projekts. Was schon drinsteht, ist markiert und wird übersprungen.')}</p>`
     const account = await zotero.get(req.overleafUser._id)
     if (!account?.apiKey) {
       const connect = config.userKeys !== false ? `<a class="button" href="/mcp/keys#zotero">${t('Zotero verbinden')}</a>` : ''
@@ -318,33 +320,59 @@ export function toolsRouter({ config, overleaf, zotero, templates, limiter }) {
       const lib = libraries.find(l => String(l.group || '') === library) || libraries[0]
       const collections = await client.collections(lib)
       const within = collections.find(c => c.key === collection)
-      const { items, total } = await client.search(lib, { query, collection: within, limit: ZOTERO_SHOWN })
-      const works = items.map(describeItem)
+      const known = await projectBibliography(scoped, project)
+      const onlyMissing = show === 'missing'
+      let works
+      let shownNote = ''
+      if (onlyMissing) {
+        const { items, total, complete } = await client.works(lib, { collection: within, query, max: ZOTERO_COMPARED })
+        const missing = items.filter(item => !known.find(item))
+        works = missing.slice(0, ZOTERO_SHOWN).map(item => ({ ...describeItem(item), entry: null }))
+        shownNote = `${t('{missing} von {checked} Werken fehlen im Projekt.', { missing: missing.length, checked: items.length })}${
+          !complete ? ` ${t('Verglichen wurden die {n} zuletzt geänderten von {total}. Mit der Suche findest du ältere.', { n: items.length, total })}` : ''
+        }${missing.length > works.length ? ` ${t('Hier stehen die ersten {n}.', { n: works.length })}` : ''}`
+      } else {
+        const { items, total } = await client.search(lib, { query, collection: within, limit: ZOTERO_SHOWN })
+        works = items.map(item => ({ ...describeItem(item), entry: known.find(item) }))
+        const present = works.filter(w => w.entry).length
+        shownNote = [
+          present ? t('Schon im Projekt: {n} von {shown}.', { n: present, shown: works.length }) : works.length ? t('Keins der angezeigten Werke ist schon im Projekt.') : '',
+          total > works.length ? t('Die neuesten {n} von {total}. Mit der Suche findest du ältere.', { n: works.length, total }) : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      }
       const bibs = scoped.tree(project).filter(e => e.type === 'doc' && e.path.endsWith('.bib'))
       const option = (value, label, on) => `<option value="${escapeHtml(value)}"${on ? ' selected' : ''}>${escapeHtml(label)}</option>`
-      const importFields = hidden(req, { project: projectId, library: lib.group ? String(lib.group) : '', collection: within?.key, q: query })
+      const importFields = hidden(req, { project: projectId, library: lib.group ? String(lib.group) : '', collection: within?.key, q: query, show: onlyMissing ? 'missing' : '' })
       const bibChoice = bibs.length > 1 ? `<label>${t('In diese Datei')} <select name="bib_file">${bibs.map(b => option(b.path, b.path)).join('')}</select></label>` : ''
       body += `<section>
         <form method="get" action="${BASE}/zotero" class="pick"><input type="hidden" name="project" value="${projectId}">
           <label>${t('Bibliothek')} <select name="library">${libraries.map(l => option(l.group || '', l.group ? l.name : t('Meine Bibliothek'), l === lib)).join('')}</select></label>
           <label>${t('Sammlung')} <select name="collection">${option('', t('Alle'), !within)}${collections.map(c => option(c.key, c.path, c === within)).join('')}</select></label>
           <label>${t('Suche')} <input type="search" name="q" value="${escapeHtml(query)}" placeholder="${t('Titel, Name oder Jahr')}"></label>
+          <label>${t('Zeigen')} <select name="show">${option('', t('Alle Werke'), !onlyMissing)}${option('missing', t('Nur was im Projekt fehlt'), onlyMissing)}</select></label>
           <button type="submit">${t('Anzeigen')}</button>
         </form>
+        ${shownNote ? `<p class="small mt">${shownNote}</p>` : ''}
         ${
           works.length
             ? `<form method="post" action="${BASE}/zotero/import" class="mt">${importFields}
           <div class="scroll"><table><thead><tr><th></th><th>${t('Titel')}</th><th>${t('Von')}</th><th>${t('Jahr')}</th></tr></thead><tbody>${works
             .map(
-              w => `<tr><td class="check"><input type="checkbox" name="items" value="${escapeHtml(w.key)}" id="z-${escapeHtml(w.key)}"></td><td><label for="z-${escapeHtml(w.key)}">${escapeHtml(w.title)}</label></td><td>${escapeHtml(w.creators || '')}</td><td>${escapeHtml(w.year || '')}</td></tr>`
+              w => `<tr${w.entry ? ' class="muted"' : ''}><td class="check"><input type="checkbox" name="items" value="${escapeHtml(w.key)}" id="z-${escapeHtml(w.key)}"${
+                w.entry ? ` disabled title="${t('Schon im Projekt')}"` : ''
+              }></td><td><label for="z-${escapeHtml(w.key)}">${escapeHtml(w.title)}</label>${
+                w.entry ? ` <span class="badge active" title="${escapeHtml(w.entry.file)}">${t('im Projekt als {key}', { key: `<code>${escapeHtml(w.entry.key)}</code>` })}</span>` : ''
+              }</td><td>${escapeHtml(w.creators || '')}</td><td>${escapeHtml(w.year || '')}</td></tr>`
             )
             .join('')}</tbody></table></div>
-          ${total > works.length ? `<p class="small">${t('Die neuesten {n} von {total}. Mit der Suche findest du ältere.', { n: works.length, total })}</p>` : ''}
+
           <div class="tools mt">${bibChoice}<button type="submit" class="primary">${t('Ausgewählte übernehmen')}</button>${
             within ? `<button type="submit" name="all" value="1">${t('Ganze Sammlung übernehmen')}</button>` : ''
           }</div>
         </form>`
-            : `<p class="muted mt">${t('Nichts gefunden.')}</p>`
+            : `<p class="muted mt">${onlyMissing ? t('Hier fehlt nichts, alles ist schon im Projekt.') : t('Nichts gefunden.')}</p>`
         }
       </section>`
     }
@@ -356,14 +384,20 @@ export function toolsRouter({ config, overleaf, zotero, templates, limiter }) {
     router.get(
       '/zotero',
       guarded('zotero', (req, res) =>
-        showZotero(req, res, { projectId: projectIn(req.query.project), library: text(req.query.library), collection: text(req.query.collection), query: text(req.query.q) })
+        showZotero(req, res, {
+          projectId: projectIn(req.query.project),
+          library: text(req.query.library),
+          collection: text(req.query.collection),
+          query: text(req.query.q),
+          show: text(req.query.show),
+        })
       )
     )
 
     router.post(
       '/zotero/import',
       guarded('zotero', async (req, res) => {
-        const view = { projectId: projectIn(req.body.project), library: text(req.body.library), collection: text(req.body.collection), query: text(req.body.q) }
+        const view = { projectId: projectIn(req.body.project), library: text(req.body.library), collection: text(req.body.collection), query: text(req.body.q), show: text(req.body.show) }
         const items = [].concat(req.body.items || []).filter(k => /^[A-Z0-9]{8}$/.test(k)).slice(0, 100)
         const everything = req.body.all === '1' && view.collection
         if (!everything && !items.length) throw new ZoteroError(t('Wähle mindestens ein Werk aus.'))

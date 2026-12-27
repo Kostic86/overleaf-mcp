@@ -41,7 +41,7 @@ export function compactReport(report) {
   return out
 }
 
-const bibliographyPaths = (path, type) => /\.bib$/i.test(path) || (type === 'doc' && (isLatexPath(path) || isStylePath(path)))
+export const bibliographyPaths = (path, type) => /\.bib$/i.test(path) || (type === 'doc' && (isLatexPath(path) || isStylePath(path)))
 
 export async function bibliographyReport(overleaf, project) {
   const files = await readDocs(overleaf, project, bibliographyPaths)
