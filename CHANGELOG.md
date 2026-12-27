@@ -18,6 +18,8 @@
   about 0.1 s.
 - A compile with a missing main file or an unknown compiler is refused before
   the documents are read.
+- Tested with Overleaf Community Edition 6.4.2 (smoke test, self-check and
+  update from 6.4.1).
 
 ## 1.6.1
 
