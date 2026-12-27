@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- New tool `compare_with_zotero`: compares the `.bib` files of a project with
+  the Zotero library or one collection and lists which works are already
+  there, which are missing (optionally with the start of the abstract, to
+  judge what fits), which entries are not in Zotero, and which citations have
+  no entry. Looks at up to 5,000 works, not only one page of search results.
+- `search_zotero` takes a `project` and marks the works already in it.
+- `/mcp/tools/zotero` marks works that are already in the project (with their
+  citation key) and can show only what the project is missing.
 - The menu entry in Overleaf is now called "AI & Tools" and leads to
   `/mcp/tools`. `deploy/install.sh` renames its earlier entry and leaves names
   you chose yourself alone.

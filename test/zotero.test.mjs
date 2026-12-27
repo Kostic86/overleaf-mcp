@@ -137,3 +137,28 @@ test('zoteroSection never shows the key and escapes the name', () => {
   assert.ok(html.includes('darf auch schreiben'))
   assert.ok(zoteroSection({ account: null, token: 't', config }).includes('zotero.org/settings/keys/new'))
 })
+
+test('compare_with_zotero says what is there, what is missing and what has no entry', async () => {
+  const docs = {
+    'main.tex': '\\bibliography{refs}\\cite{lecun}\\cite{myKey2020}\\cite{gone}',
+    'refs.bib': '@article{lecun, title={Deep learning}, doi={https://doi.org/10.1038/NATURE14539}, year={2015}}\n@book{own, title={Not in Zotero}, year={2001}}\n',
+  }
+  const { call } = await setup(docs)
+  const out = await call('compare_with_zotero', { project: 'P', abstracts: true })
+  assert.deepEqual(out.counts, { inProject: 1, missingFromProject: 1, notInZotero: 1, citedWithoutEntry: 2 })
+  assert.deepEqual(out.inProject, [{ item: 'AAAA1111', key: 'lecun', title: 'Deep learning', cited: true }])
+  assert.deepEqual(out.missingFromProject.map(w => w.key), ['BBBB2222'])
+  assert.deepEqual(out.notInZotero, [{ key: 'own', title: 'Not in Zotero', file: 'refs.bib' }])
+  assert.deepEqual(out.citedWithoutEntry.map(c => [c.key, c.zotero?.item]), [['myKey2020', 'BBBB2222'], ['gone', undefined]])
+  assert.deepEqual(out.bibFiles, ['refs.bib'])
+  assert.equal(out.zotero.looked_at, 2)
+  const part = await call('compare_with_zotero', { project: 'P', collection: 'Thesis' })
+  assert.ok(part.notInZoteroNote && !part.notInZotero)
+})
+
+test('search_zotero with a project marks works that are already there', async () => {
+  const docs = { 'main.tex': '', 'refs.bib': '@book{p, title={{Pinned}}}\n' }
+  const { call } = await setup(docs)
+  const found = await call('search_zotero', { project: 'P' })
+  assert.deepEqual(found[0].items.map(i => [i.key, i.inProject]), [['AAAA1111', undefined], ['BBBB2222', 'p']])
+})

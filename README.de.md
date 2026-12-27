@@ -61,6 +61,7 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | `check_bibliography` | Zitate ohne Eintrag, nie zitierte Einträge, Doppelte, fehlende Felder und Syntaxfehler, mit Datei und Zeile |
 | `complete_references` | Fehlende Felder in `.bib`-Einträgen über die DOI ergänzen; vorhandene Felder bleiben, wie sie sind |
 | `list_zotero_libraries`, `search_zotero` | In der Zotero-Bibliothek und den Gruppen der Person suchen (siehe [Zotero](#zotero)) |
+| `compare_with_zotero` | Die `.bib`-Dateien eines Projekts mit Zotero (Bibliothek oder Sammlung) abgleichen: was schon da ist, was fehlt, was nicht in Zotero steht |
 | `import_from_zotero` | Werke oder eine ganze Sammlung aus Zotero in die `.bib`-Datei übernehmen |
 | `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
@@ -258,7 +259,9 @@ auf `/mcp/keys` ihr eigenes Zotero mit einem Zotero-API-Schlüssel (die Seite
 verlinkt auf das passende Formular bei zotero.org). Assistenten können dann in
 der Bibliothek und den Gruppen suchen und Werke in die `.bib`-Datei eines
 Projekts übernehmen, je nach Projekt als BibTeX oder biblatex. In Zotero oder
-mit Better BibTeX festgelegte Zitierschlüssel bleiben erhalten.
+mit Better BibTeX festgelegte Zitierschlüssel bleiben erhalten. Außerdem
+können sie ein Projekt mit Zotero abgleichen, etwa: „Was aus meiner
+Zotero-Sammlung fehlt in diesem Paper noch und würde passen?“
 
 - Der Server liest nur aus Zotero; ein Zotero-Schlüssel mit Leserecht genügt.
 - Der Zotero-Schlüssel liegt verschlüsselt in MongoDB (`mcpZotero`), mit einem
@@ -280,7 +283,8 @@ deren Kosten:
 - **LaTeX prüfen:** Verweise ins Leere, fehlende Dateien, veraltete Befehle,
   Typografie.
 - **Zotero:** Werke oder eine ganze Sammlung auswählen und in ein Projekt
-  übernehmen.
+  übernehmen. Was schon im Projekt steht, ist markiert; „Nur was im Projekt
+  fehlt“ gleicht bis zu 1.000 Werke ab und zeigt den Rest.
 - **Vorlagen:** ein Projekt aus einer Vorlage anlegen.
 
 Alle sehen und ändern nur, was sie auch in Overleaf dürfen.
