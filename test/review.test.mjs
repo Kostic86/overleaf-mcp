@@ -56,6 +56,7 @@ test('without a venue: files, procedure, and the advice to ask for one', async (
   assert.match(brief, /Main document: main\.tex/)
   assert.match(brief, /- main\.tex \(3 lines\)\n- fig\.png/)
   assert.match(brief, /Do not change the text/)
+  assert.match(brief, /view_pdf before you call something missing/)
   assert.match(brief, /"AI review:"/)
   assert.match(brief, /No venue given/)
   assert.doesNotMatch(brief, /cannot be added/)
