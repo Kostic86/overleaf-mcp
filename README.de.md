@@ -51,6 +51,7 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | „Ist mein Paper bereit für CHI?“ | Prüft Länge, Vorlage, Anonymisierung, offene To-dos, Literatur und Alt-Texte in einem Durchgang gegen die Regeln der Konferenz. |
 | „Begutachte mein Paper wie ein CSCW-Gutachter.“ | Konferenz-Profile sagen dem Assistenten, wie die Konferenz begutachtet und wie Paper dort üblicherweise geschrieben sind. |
 | „Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“ | Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen. |
+| „Mach für die Gutachter eine PDF mit allen Änderungen seit der eingereichten Fassung.“ | latexdiff markiert Neues blau und Gestrichenes rot durchgestrichen, auch in allen `\input`-Dateien. |
 | „Leg meine Abschlussarbeit aus der Vorlage an.“ | Admins bieten Projekte als Vorlagen an, alle können damit anfangen. |
 | „Nur lesen, nichts ändern.“ | Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder ablaufen. Du siehst, was deine Assistenten getan haben. |
 
@@ -125,6 +126,7 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
 | `read_file_version` | Datei so lesen, wie sie bei einer Version war |
 | `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
+| `create_diff_pdf` | PDF mit markierten Änderungen zwischen zwei Versionen (latexdiff), z. B. für Gutachter; Versionen per Nummer oder Label |
 | `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
 | `label_version` | Version benennen, z. B. vor größeren Änderungen |
 | `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
@@ -609,6 +611,17 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Download-Links auch nach einem Neustart funktionieren. Die PDF selbst liegt
   beim Compile-Dienst; hat der sie schon aufgeräumt, kompilieren `view_pdf`
   und der Download-Link neu.
+- **PDF mit Änderungen:** `create_diff_pdf` lässt latexdiff im MCP-Container
+  laufen (das Image bringt Perl und latexdiff 1.3.4 mit) und den Compile-Dienst
+  daraus eine PDF machen, in einem eigenen Arbeitsordner. Die PDF im Editor und
+  die von `compile` bleiben also, wie sie sind. Änderungen in Dateien, die mit
+  `\input` und `\include` eingebunden sind, werden markiert; das
+  Literaturverzeichnis entsteht aus den aktuellen `.bib`-Dateien und ist nicht
+  markiert. Lässt sich das markierte Dokument nicht kompilieren, entsteht es
+  ein zweites Mal mit geänderten Formeln als Ganzes markiert und Abbildungen
+  ohne Markierung (und nur farbig, wenn TeX Live kein `ulem` hat wie das
+  Standard-Image von Overleaf). Der Download-Link geht, solange der Compile-Dienst die PDF
+  hat; mit `save_as` landet eine Kopie im Projekt.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
 - **Änderungsverfolgung („Track changes“)** gehört zu Server Pro; in der

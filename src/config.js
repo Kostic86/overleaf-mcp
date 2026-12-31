@@ -136,5 +136,7 @@ export function loadConfig() {
     // The editor has track changes (Server Pro, or the track-changes module
     // added to the Community Edition). Overleaf gives no way to find out.
     trackChanges: process.env.TRACK_CHANGES === 'true',
+    // latexdiff for create_diff_pdf; the image installs it
+    latexdiffCommand: process.env.LATEXDIFF || 'latexdiff',
   }
 }

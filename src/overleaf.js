@@ -1248,10 +1248,7 @@ export class Overleaf {
       throw new OverleafError(`Main file not found: ${rootResourcePath}`)
     }
 
-    const usedCompiler = compiler || project.compiler || 'pdflatex'
-    if (!VALID_COMPILERS.includes(usedCompiler)) {
-      throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
-    }
+    const options = this.compileOptions(project, { compiler, draft })
 
     // One after another on purpose: document-updater answers requests for
     // several docs of a project at once far more slowly (measured with
@@ -1269,28 +1266,42 @@ export class Overleaf {
       }
     }
 
-    const request = {
-      compile: {
-        options: {
-          compiler: usedCompiler,
-          timeout: this.config.compileTimeoutSeconds,
-          imageName: project.imageName || undefined,
-          draft: Boolean(draft),
-          syncType: 'full',
-          flags: ['-file-line-error'],
-        },
-        rootResourcePath,
-        resources,
-      },
+    const request = { compile: { options, rootResourcePath, resources } }
+    return { request, rootResourcePath, usedCompiler: options.compiler }
+  }
+
+  /** The options of a compile request: the project's compiler and TeX Live image. */
+  compileOptions(project, { compiler, draft = false } = {}) {
+    const usedCompiler = compiler || project.compiler || 'pdflatex'
+    if (!VALID_COMPILERS.includes(usedCompiler)) {
+      throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
     }
-    return { request, rootResourcePath, usedCompiler }
+    return {
+      compiler: usedCompiler,
+      timeout: this.config.compileTimeoutSeconds,
+      imageName: project.imageName || undefined,
+      draft: Boolean(draft),
+      syncType: 'full',
+      flags: ['-file-line-error'],
+    }
   }
 
   async compile(project, options = {}) {
     const projectId = project._id.toString()
     const { request, rootResourcePath, usedCompiler } = await this.buildCompileRequest(project, options)
+    const result = await this.sendCompile(projectId, request)
+    return { ...result, compiler: usedCompiler, rootResourcePath }
+  }
 
-    const res = await this._clsiPost(projectId, `/project/${projectId}/compile`, request, {
+  /**
+   * Send a compile request to the CLSI: { status, error, outputFiles, logText }.
+   * With dir, the CLSI compiles in a folder of its own for the project
+   * (its "user" folder), so the output of the normal compile stays as it is.
+   */
+  async sendCompile(projectId, request, { dir } = {}) {
+    if (dir !== undefined && !/^[0-9a-f]{24}$/.test(dir)) throw new Error(`Invalid compile folder: ${dir}`)
+    const path = dir ? `/project/${projectId}/user/${dir}/compile` : `/project/${projectId}/compile`
+    const res = await this._clsiPost(dir ? `${projectId}-${dir}` : projectId, path, request, {
       what: 'Compiling',
       timeoutMs: (this.config.compileTimeoutSeconds + 60) * 1000,
     })
@@ -1309,8 +1320,6 @@ export class Overleaf {
     return {
       status: compile.status,
       error: compile.error || null,
-      compiler: usedCompiler,
-      rootResourcePath,
       outputFiles,
       logText,
     }
@@ -1410,6 +1419,32 @@ export class Overleaf {
       return { type: 'binary', buffer }
     }
     return null
+  }
+
+  /**
+   * All files of the project as they were at a version:
+   * [{ path, content }] for text kept inline, [{ path, hash }] otherwise
+   * (binary files and large text, read with getHistoryBlob).
+   */
+  async getSnapshot(project, version) {
+    const projectId = project._id.toString()
+    const res = await fetch(this._historyUrl(projectId, `/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    const snapshot = await res.json()
+    return Object.entries(snapshot.files || {}).flatMap(([path, file]) => {
+      if (typeof file.data?.content === 'string') return [{ path, content: file.data.content }]
+      if (file.data?.hash) return [{ path, hash: file.data.hash }]
+      return []
+    })
+  }
+
+  /** A blob from the project history (a file at an earlier version), as a Buffer. */
+  async getHistoryBlob(project, hash, what = 'a file') {
+    const historyId = project.overleaf?.history?.id ?? project._id.toString()
+    const res = await fetch(`${this.config.projectHistoryUrl}/project/${historyId}/blob/${hash}`)
+    await checkResponse(res, `Reading ${what}`)
+    return Buffer.from(await res.arrayBuffer())
   }
 
   /** Paths that existed at a version. */

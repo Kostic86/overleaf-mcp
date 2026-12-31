@@ -46,6 +46,7 @@ The pages follow the system's light or dark mode, with a button at the top.
 | "Is my paper ready for CHI?" | Checks length, template, anonymity, open to-dos, references and alt texts against the conference's rules in one pass. |
 | "Review my paper like a CSCW reviewer." | Conference profiles tell the assistant how the venue reviews and how papers there are usually written. |
 | "What changed since Monday? Put chapter 2 back." | Reads the version history, compares versions and restores single files. That can be undone too. |
+| "Make a PDF for the reviewers with everything changed since the submitted version." | latexdiff marks added text in blue and deleted text struck out in red, across all `\input` files. |
 | "Start my thesis from the template." | Admins offer projects as templates; everybody can start from them. |
 | "Only read, don't change anything." | Keys can be read-only, limited to some projects, or expire. You see what your assistants did. |
 
@@ -119,6 +120,7 @@ see [Personal keys](#personal-keys).
 | `list_history` | Version history: who changed which files when, named versions |
 | `read_file_version` | Read a file as it was at a version |
 | `diff_file` | Compare two versions of a file (unified diff) |
+| `create_diff_pdf` | PDF with the changes between two versions marked (latexdiff), e.g. for reviewers; versions by number or label |
 | `restore_file` | Restore a file to an earlier version (as a new change, so it can be undone) |
 | `label_version` | Name a version, e.g. before larger changes |
 | `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
@@ -546,6 +548,16 @@ Anyone who knows that URL has the key's access; treat it like a password.
   30 days), so `get_compile_log`, `view_pdf` and download links still work
   after a restart. The PDF itself stays with the compile service; if that has
   cleaned it up, `view_pdf` and the download link compile again.
+- **PDF with changes:** `create_diff_pdf` runs latexdiff in the MCP container
+  (the image brings Perl and latexdiff 1.3.4) on the two versions and has the
+  compile service turn the result into a PDF, in a work folder of its own, so
+  neither the editor's PDF nor the one from `compile` changes. Changes inside
+  `\input` and `\include` files are marked; the bibliography is built from
+  the current `.bib` files and not marked. If the marked-up document does not
+  compile, it is made a second time with changed formulas marked as a whole
+  and figures unmarked (and in colours only if TeX Live has no `ulem`, as in
+  the standard Overleaf image). The download link works while the compile service
+  keeps the PDF; `save_as` puts a copy into the project.
 - **Track changes** are part of Server Pro; the Community Edition editor hides
   them. Where they have been added (for example with the `track-changes` module
   of [overleaf-cep](https://github.com/yu-i-i/overleaf-cep)), set
