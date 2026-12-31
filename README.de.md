@@ -48,6 +48,8 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | „Ist mein Literaturverzeichnis vollständig?“ | Findet Zitate ohne Eintrag sowie ungenutzte und doppelte Einträge und ergänzt fehlende Felder über die DOI. |
 | „Übernimm die Paper aus meiner Zotero-Sammlung.“ | Jede Person verbindet ihr eigenes Zotero. Der Server liest dort nur. |
 | „Was aus meinem Zotero fehlt in diesem Paper noch und würde passen?“ | Gleicht die Literatur des Projekts mit der ganzen Bibliothek oder einer Sammlung ab, auch bei Tausenden Werken. |
+| „Ist mein Paper bereit für CHI?“ | Prüft Länge, Vorlage, Anonymisierung, offene To-dos, Literatur und Alt-Texte in einem Durchgang gegen die Regeln der Konferenz. |
+| „Begutachte mein Paper wie ein CSCW-Gutachter.“ | Konferenz-Profile sagen dem Assistenten, wie die Konferenz begutachtet und wie Paper dort üblicherweise geschrieben sind. |
 | „Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“ | Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen. |
 | „Leg meine Abschlussarbeit aus der Vorlage an.“ | Admins bieten Projekte als Vorlagen an, alle können damit anfangen. |
 | „Nur lesen, nichts ändern.“ | Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder ablaufen. Du siehst, was deine Assistenten getan haben. |
@@ -101,6 +103,8 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
 | `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
+| `check_submission` | Prüfung vor der Einreichung, auf Wunsch gegen ein Konferenz-Profil: Länge, Abstract, Vorlage und Klassenoptionen, Anonymisierung, Offenes (`\todo`, Platzhalter, `??`), Literatur und Alt-Texte |
+| `venue_profile` | Konferenz-Profile (CHI, CSCW, ICRS): Termine, Regeln, Begutachtung und Kriterien und wie Paper dort üblicherweise geschrieben sind, mit Quellen |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
 **Literatur und Zotero**
@@ -653,6 +657,20 @@ Der Server muss dabei im Netzwerk-Namespace eines laufenden
 ```bash
 docker run --rm --network container:sharelatex -v "$PWD":/app -w /app --env-file .env node:22-alpine node src/server.js
 ```
+
+## Konferenz-Profile
+
+`check_submission` und `venue_profile` nutzen eine JSON-Datei je Konferenz in
+[`src/venues/`](src/venues/): Format und Klassenoptionen, Länge,
+Anonymisierung, Barrierefreiheit, wie begutachtet wird (`review`) und wie
+Paper dort üblicherweise geschrieben sind (`writing`, Gepflogenheiten statt
+Regeln). Jedes Profil nennt seine Quellen und das Datum der Prüfung
+(`checked`); was keine offizielle Seite bestätigt, steht unter `unconfirmed`.
+Die Regeln ändern sich jedes Jahr: Um eine Konferenz zu ergänzen oder zu
+aktualisieren, ohne auf ein Release zu warten, legt man Dateien mit denselben
+Feldern in einen Ordner, bindet ihn in den Container ein und setzt
+`VENUES_DIR` darauf. Eine Datei mit derselben `id` ersetzt das mitgelieferte
+Profil.
 
 ## Lizenz
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- New tool `check_submission`: checks a paper before submitting it, in one
+  pass and without compiling: word count and abstract length against the
+  limit, template and class options, anonymity (class option, visible author
+  names, names of project members in the text, first-person self-citations,
+  revealing links and e-mails, acknowledgments, PDF metadata), open items
+  (`\todo`, placeholders, `TODO`, `??`, missing figures of own image
+  commands), references (citations without entry, `\ref` without `\label`,
+  missing files, incomplete entries) and alt texts of figures. Lists what a
+  program cannot judge, so the assistant looks at it.
+- New tool `venue_profile` and conference profiles for CHI 2027, CSCW 2027 and
+  ICRS 2027 in `src/venues/`: dates, format, length, anonymity, accessibility,
+  how papers are reviewed and how they are usually written, each with sources,
+  the date they were checked and what no official page confirms.
+  `VENUES_DIR` adds or replaces profiles without a new release.
+
 ## 1.8.1
 
 - A tracked change that Overleaf refuses to store (more than 2000 tracked
