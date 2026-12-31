@@ -16,6 +16,22 @@
   how papers are reviewed and how they are usually written, each with sources,
   the date they were checked and what no official page confirms.
   `VENUES_DIR` adds or replaces profiles without a new release.
+- Comments of the review panel: `list_comments` shows them with file, line,
+  commented text and replies; `add_comment` attaches one to a passage without
+  changing the text; `reply_to_comment` answers one; `resolve_comment` marks
+  one as resolved or opens it again. Open editors show the changes right away.
+  Writing needs `TRACK_CHANGES=true`, as for tracked changes. Rights follow
+  Overleaf: reviewers may comment, and resolve only comments they started.
+  A comment that Overleaf refuses to store is reported, and its message is
+  taken back. Tested with Overleaf Community Edition 6.4.2 and the
+  `track-changes` module.
+- Review mode: `start_review` hands the assistant the procedure of a
+  reviewer (read everything, one comment per problem on the shortest passage,
+  weighted major, minor or note, no change to the text, a report at the end),
+  the files of the project and, with `venue`, how that conference reviews
+  and how its papers are typically written. Conventions the profile marks as
+  unconfirmed are used to judge but not cited as rules. Without comment
+  rights the review goes to the conversation instead.
 
 ## 1.8.1
 
