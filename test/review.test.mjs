@@ -4,13 +4,15 @@ import assert from 'node:assert/strict'
 import { OverleafError } from '../src/overleaf.js'
 import { registerReviewTools, venueBrief } from '../src/reviewTools.js'
 import { collectTools } from './helpers.mjs'
+import { venueCaveats } from '../src/venues.js'
 
 const PROFILE = {
   id: 'chi-2027-papers',
   name: 'CHI 2027 Papers',
   checked: '2026-12-31',
-  unconfirmed: ['writing'],
-  length: { unit: 'words', min: null, max: 12000, recommended: 8000, hardMax: null, excludes: ['references'], abstractMax: 150, notes: [] },
+  checks: { aiStatement: true, avoidCommands: [] },
+  unconfirmed: ['writing.structure', 'anonymity'],
+  length: { unit: 'words', min: null, max: null, recommended: [5000, 8000], hardMax: 12000, excludes: ['references'], abstractMax: 150, notes: [] },
   anonymity: { required: true, mode: 'double-blind', classOptions: ['anonymous', 'review'], rules: ['No self-identifying links'] },
   format: { documentclass: 'acmart', options: ['manuscript', 'review', 'anonymous'], columns: 1, notes: [] },
   accessibility: { altText: true, notes: [] },
@@ -66,16 +68,15 @@ test('with a venue: review criteria, writing conventions with caveat, form', asy
   assert.match(brief, /Desk rejection[^\n]*\n- Over length/)
   assert.match(brief, /Introduction \(10%\): Problem and contribution/)
   assert.match(brief, /Contribution types: Empirical study, Artifact/)
-  assert.match(brief, /Length: … to 12000 words, recommended 8000 \(not counted: references\)/)
-  assert.match(brief, /Abstract: at most 150 words/)
-  assert.match(brief, /Anonymous submission \(double-blind\)/)
+  assert.match(brief, /Length: recommended 5000–8000 words, at most 12000 words \(not counted: references\)/)
+  assert.match(brief, /Abstract: at most 150 words\n/)
+  assert.match(brief, /Anonymous submission \(double-blind\) _\(not confirmed/)
+  assert.match(brief, /statement on the use of AI/)
   assert.match(brief, /"KI-Gutachten:"/)
   assert.match(brief, /Concentrate on method/)
-  // writing is unconfirmed, review is not: the caveat stands only under writing
-  const writing = brief.slice(brief.indexOf('### How its papers'), brief.indexOf('### Form'))
-  const review = brief.slice(brief.indexOf('### How it reviews'), brief.indexOf('### How its papers'))
-  assert.match(writing, /never cite it to the authors as a rule/)
-  assert.doesNotMatch(review, /never cite it/)
+  // Only what the profile marks is flagged: the structure, not the style or the review criteria
+  assert.match(brief, /Typical structure _\(not confirmed[^\n]*never cite it/)
+  assert.doesNotMatch(brief, /(Style|Criteria|How it reviews|How its papers are written) _\(not confirmed/)
 })
 
 test('an unknown venue is refused; no comment rights are said plainly', async () => {
@@ -85,7 +86,24 @@ test('an unknown venue is refused; no comment rights are said plainly', async ()
 })
 
 test('venueBrief leaves out what the profile does not know', () => {
-  const brief = venueBrief({ name: 'X', review: {}, writing: {} })
-  assert.match(brief, /no check date/)
+  const profile = { name: 'X', review: {}, writing: {} }
+  const brief = venueBrief(profile, venueCaveats(profile))
+  assert.match(brief, /does not say when it was last checked/)
   assert.doesNotMatch(brief, /undefined|null|### /)
+})
+
+test('the shipped profiles render completely', async () => {
+  const { listVenues, getVenue, venueCaveats } = await import('../src/venues.js')
+  const ids = listVenues().map(v => v.id)
+  assert.ok(ids.length >= 3, ids.join(', '))
+  for (const id of ids) {
+    const profile = getVenue(id)
+    const brief = venueBrief(profile, venueCaveats(profile, new Date('2027-01-01')))
+    assert.doesNotMatch(brief, /undefined|null|\[object|NaN/, id)
+    assert.match(brief, /### How it reviews/, id)
+    assert.match(brief, /### How its papers are written/, id)
+    for (const field of profile.unconfirmed ?? []) {
+      if (/^(review|writing)/.test(field)) assert.match(brief, /not confirmed for this year/, `${id}: ${field}`)
+    }
+  }
 })

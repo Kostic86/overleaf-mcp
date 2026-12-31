@@ -5,69 +5,75 @@
 
 import { z } from 'zod'
 import { handle, projectArg, text } from './tools.js'
+import { venueCaveats } from './venues.js'
 
 const FOCUS = ['all', 'argument', 'method', 'related_work', 'writing', 'format']
 
-/** Fields of the profile that only rest on earlier years or on experience. */
-function unconfirmed(profile, field) {
-  return (profile.unconfirmed ?? []).some(name => name === field || name.startsWith(`${field}.`))
+const NOT_CONFIRMED =
+  ' _(not confirmed for this year: from earlier calls or experience. Judge by it, but never cite it to the authors as a rule of the venue)_'
+
+/** A note when the profile marks this field, or one above it, as unconfirmed. */
+function mark(profile, field) {
+  const hit = (profile.unconfirmed ?? []).some(name => field === name || field.startsWith(`${name}.`))
+  return hit ? NOT_CONFIRMED : ''
 }
 
 function list(items, format = String) {
   return (items ?? []).filter(Boolean).map(item => `- ${format(item)}`).join('\n')
 }
 
-function section(title, body) {
-  return body && body.trim() ? `### ${title}\n${body.trim()}\n` : ''
+function section(title, lines) {
+  const body = lines.filter(Boolean).join('\n').trim()
+  return body ? `### ${title}\n${body}\n` : ''
 }
 
-function caveat(profile, field) {
-  return unconfirmed(profile, field)
-    ? '_Not confirmed for this year: taken from earlier calls or from experience. Use it to judge, but never cite it to the authors as a rule of the venue._\n'
-    : ''
-}
+const amount = value => (Array.isArray(value) ? value.join('–') : value)
 
 /** What the reviewer needs to know about the venue, from its profile. */
-export function venueBrief(profile) {
-  const { review = {}, writing = {}, length = {}, anonymity = {}, format = {}, accessibility = {} } = profile
-  const range = [length.min, length.max].some(v => v != null)
-    ? `${length.min ?? '…'} to ${length.max ?? '…'} ${length.unit ?? ''}`.trim()
-    : null
+export function venueBrief(profile, caveats = []) {
+  const { review = {}, writing = {}, length = {}, anonymity = {}, format = {}, accessibility = {}, checks = {} } = profile
+  const unit = length.unit ?? ''
+  const lengthParts = [
+    (length.min != null || length.max != null) && `${amount(length.min) ?? '…'} to ${amount(length.max) ?? '…'} ${unit}`,
+    length.recommended != null && `recommended ${amount(length.recommended)} ${unit}`,
+    length.hardMax != null && `at most ${amount(length.hardMax)} ${unit}`,
+  ].filter(Boolean)
   return [
     `## Venue: ${profile.name}${profile.track ? ` (${profile.track})` : ''}`,
-    (profile.checked ? `Profile checked on ${profile.checked}.` : 'The profile has no check date: compare it with the current call.') + '\n',
-    section(
-      'How it reviews',
-      caveat(profile, 'review') +
-        [review.process, list(review.notes)].filter(Boolean).join('\n') +
-        (review.criteria?.length ? `\nCriteria, judge each:\n${list(review.criteria, c => `**${c.name}**: ${c.question}`)}` : '') +
-        (review.deskReject?.length ? `\nDesk rejection (check these first):\n${list(review.deskReject)}` : '')
-    ),
-    section(
-      'How its papers are written',
-      caveat(profile, 'writing') +
-        [writing.basis, writing.structure?.length && `Typical structure:\n${list(writing.structure, s => `${s.part}${s.share ? ` (${s.share})` : ''}${s.purpose ? `: ${s.purpose}` : ''}`)}`]
-          .filter(Boolean)
-          .join('\n') +
-        (writing.contributionTypes?.length ? `\nContribution types: ${writing.contributionTypes.join(', ')}. Say which one the paper claims and judge it by that type.` : '') +
-        (writing.style?.length ? `\nStyle:\n${list(writing.style)}` : '') +
-        (writing.pitfalls?.length ? `\nCommon weaknesses:\n${list(writing.pitfalls)}` : '')
-    ),
-    section(
-      'Form',
-      caveat(profile, 'length') +
-        list([
-          range && `Length: ${range}${length.recommended != null ? `, recommended ${length.recommended}` : ''}${length.hardMax != null ? `, at most ${length.hardMax}` : ''}${length.excludes?.length ? ` (not counted: ${length.excludes.join(', ')})` : ''}`,
-          length.abstractMax != null && `Abstract: at most ${length.abstractMax} words`,
-          ...(length.notes ?? []),
-          anonymity.required && `Anonymous submission${anonymity.mode ? ` (${anonymity.mode})` : ''}${anonymity.classOptions?.length ? `, class options ${anonymity.classOptions.join(' ')}` : ''}`,
-          ...(anonymity.rules ?? []),
-          format.documentclass && `Document class ${format.documentclass}${format.options?.length ? ` [${format.options.join(',')}]` : ''}${format.columns ? `, ${format.columns} column(s)` : ''}`,
-          ...(format.notes ?? []),
-          accessibility.altText && 'Figures need alt text',
-          ...(accessibility.notes ?? []),
-        ])
-    ),
+    list([profile.checked && `Profile checked on ${profile.checked}.`, ...caveats]) + '\n',
+    section(`How it reviews${mark(profile, 'review')}`, [
+      review.process,
+      list(review.notes),
+      review.criteria?.length &&
+        `Criteria${mark(profile, 'review.criteria')}, judge each:\n${list(review.criteria, c => `**${c.name}**: ${c.question}`)}`,
+      review.deskReject?.length && `Desk rejection${mark(profile, 'review.deskReject')} (check these first):\n${list(review.deskReject)}`,
+    ]),
+    section(`How its papers are written${mark(profile, 'writing')}`, [
+      writing.basis,
+      writing.structure?.length &&
+        `Typical structure${mark(profile, 'writing.structure')}:\n${list(writing.structure, s => `${s.part}${s.share ? ` (${s.share})` : ''}${s.purpose ? `: ${s.purpose}` : ''}`)}`,
+      writing.contributionTypes?.length &&
+        `Contribution types: ${writing.contributionTypes.join(', ')}. Say which one the paper claims and judge it by that type.`,
+      writing.style?.length && `Style${mark(profile, 'writing.style')}:\n${list(writing.style)}`,
+      writing.pitfalls?.length && `Common weaknesses${mark(profile, 'writing.pitfalls')}:\n${list(writing.pitfalls)}`,
+    ]),
+    section('Form (check_submission checks most of it mechanically)', [
+      list([
+        lengthParts.length &&
+          `Length${mark(profile, 'length')}: ${lengthParts.join(', ')}${length.excludes?.length ? ` (not counted: ${length.excludes.join(', ')})` : ''}`,
+        length.abstractMax != null && `Abstract: at most ${length.abstractMax} words${mark(profile, 'length.abstractMax')}`,
+        ...(length.notes ?? []),
+        anonymity.required &&
+          `Anonymous submission${anonymity.mode ? ` (${anonymity.mode})` : ''}${mark(profile, 'anonymity.required')}`,
+        ...(anonymity.rules ?? []),
+        format.documentclass &&
+          `Document class ${format.documentclass}${format.options?.length ? ` [${format.options.join(',')}]` : ''}${format.columns ? `, ${format.columns} column(s)` : ''}${mark(profile, 'format')}`,
+        ...(format.notes ?? []),
+        accessibility.altText && `Figures need alt text${mark(profile, 'accessibility')}`,
+        ...(accessibility.notes ?? []),
+        checks.aiStatement && 'The venue asks for a statement on the use of AI: say so if it is missing.',
+      ]),
+    ]),
     profile.sources?.length ? `Sources of the profile: ${profile.sources.map(s => s.url).join(', ')}` : '',
   ]
     .filter(Boolean)
@@ -131,7 +137,7 @@ export function registerReviewTools(server, overleaf, { getVenue }) {
           canComment
             ? ''
             : '**Comments cannot be added here** (no comment rights or no track changes on this server): give the review in the chat of this conversation, with file and line for each point.',
-          profile ? venueBrief(profile) : 'No venue given: judge by the standards of the field. Ask the user for the venue when the paper is meant for one.',
+          profile ? venueBrief(profile, venueCaveats(profile)) : 'No venue given: judge by the standards of the field. Ask the user for the venue when the paper is meant for one.',
           procedure({ focus, hasVenue: Boolean(profile), prefix }),
         ]
           .filter(Boolean)
