@@ -53,6 +53,7 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | „Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“ | Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen. |
 | „Mach für die Gutachter eine PDF mit allen Änderungen seit der eingereichten Fassung.“ | latexdiff markiert Neues blau und Gestrichenes rot durchgestrichen, auch in allen `\input`-Dateien. |
 | „Leg meine Abschlussarbeit aus der Vorlage an.“ | Admins bieten Projekte als Vorlagen an, alle können damit anfangen. |
+| „Schick David das Paper als Word-Datei. Hier ist seine Fassung zurück, übernimm seine Änderungen als Vorschläge.“ | Exportiert das Projekt als `.docx` und liest die zurückgeschickte Datei mit Word-Änderungen und Kommentaren (braucht [pandoc](#word-dateien)). |
 | „Nur lesen, nichts ändern.“ | Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder ablaufen. Du siehst, was deine Assistenten getan haben. |
 
 Prüfungen, Zotero und Vorlagen gehen auch im Browser ganz ohne KI, siehe
@@ -60,7 +61,7 @@ Prüfungen, Zotero und Vorlagen gehen auch im Browser ganz ohne KI, siehe
 
 ## Werkzeuge
 
-37 Werkzeuge in fünf Gruppen. Der Server arbeitet nur mit Projekten, auf die
+40 Werkzeuge in sechs Gruppen. Der Server arbeitet nur mit Projekten, auf die
 das Konto des Schlüssels Zugriff hat. Projekte, die es nur lesen darf, kann es
 auch über den Server nur lesen. Schlüssel lassen sich weiter einschränken,
 siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
@@ -118,6 +119,14 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `list_zotero_libraries`, `search_zotero` | In der Zotero-Bibliothek und den Gruppen der Person suchen (siehe [Zotero](#zotero)) |
 | `compare_with_zotero` | Die `.bib`-Dateien eines Projekts mit Zotero (Bibliothek oder Sammlung) abgleichen: was schon da ist, was fehlt, was nicht in Zotero steht |
 | `import_from_zotero` | Werke oder eine ganze Sammlung aus Zotero in die `.bib`-Datei übernehmen |
+
+**Word-Dateien** (brauchen [pandoc](#word-dateien))
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `export_docx` | Das Projekt als Word-Datei für Mitautoren ohne LaTeX: ein Download-Link und dazu, was sich nicht übertragen ließ |
+| `read_docx` | Eine `.docx` im Projekt als Text, mit markierten Word-Änderungen und Kommentaren, um die Änderungen von Mitautoren zu übernehmen |
+| `import_docx` | Eine `.docx` in LaTeX umwandeln: `.tex`, Bilder und bei Zotero- oder Mendeley-Zitaten eine `.bib` |
 
 **Versionen und Chat**
 
@@ -643,6 +652,32 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   sofort. Ohne die Einstellung lassen sie sich lesen, aber nicht schreiben;
   dann bleibt der Projekt-Chat. Wer kommentieren oder erledigen darf, folgt
   Overleaf: Reviewer erledigen nur Kommentare, die sie selbst begonnen haben.
+- **Word-Dateien** <a id="word-dateien"></a>: `export_docx`, `read_docx` und
+  `import_docx` wandeln mit [pandoc](https://pandoc.org) um. pandoc läuft als
+  eigener kleiner Container (`pandoc/minimal`, amd64 und arm64, etwa 180 MB),
+  damit das Image dieses Servers für alle, die Word nicht brauchen, so bleibt,
+  wie es ist. Dazu den Dienst `pandoc` in `config/docker-compose.override.yml`
+  einkommentieren (siehe
+  [`deploy/docker-compose.override.yml`](deploy/docker-compose.override.yml)),
+  `PANDOC_URL=http://pandoc:3030` setzen und `bin/up -d` ausführen. Im
+  Servermodus liest pandoc keine Dateien und baut keine Verbindungen auf; der
+  Server schickt ihm alles, was eine Umwandlung braucht. Der Export behält Text,
+  Überschriften, Listen, Tabellen, Fußnoten, Formeln (als Word-Formeln),
+  Abbildungen (PDF-Abbildungen als Bild ihrer ersten Seite), Querverweise und
+  Zitate (aus der `.bib` gesetzt, standardmäßig Chicago Autor-Jahr, oder mit
+  einer `.csl` aus dem Projekt). Das Layout der Dokumentklasse kommt nicht mit;
+  eine Zusammenfassung vor `\begin{document}` (acmart) wird in den Text
+  übernommen. Die Formatvorlagen einer Word-Vorlage, etwa eines Journals, gibt
+  `reference_doc` vor. Formelnummern gehen verloren. Word-Änderungen und
+  Kommentare kommen über `read_docx` zurück; ein Assistent kann dann jede
+  Änderung mit `edit_file` als Vorschlag eintragen.
+  Overleaf nimmt `.docx`-Dateien über die Schnittstelle, über die dieser
+  Server schreibt, nicht an. Eine Word-Datei, die über `create_upload_link`
+  kommt, hebt der Server deshalb 7 Tage selbst auf (MongoDB-Sammlung
+  `mcpWordFiles`) statt im Projekt; eine im Editor hochgeladene liegt im
+  Projekt. `import_docx` schreibt ein vollständiges Dokument mit pandocs
+  Präambel; die braucht Pakete wie `xcolor`, die dem kleinen TeX Live des
+  Standard-Images von Overleaf fehlen (`tlmgr install`).
 - **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der

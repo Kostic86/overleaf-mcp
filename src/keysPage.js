@@ -157,6 +157,9 @@ const TOOL_LABELS = {
   venue_profile: N('Konferenz-Profil gelesen'),
   list_templates: N('Vorlagen aufgelistet'),
   import_from_zotero: N('Aus Zotero übernommen'),
+  export_docx: N('Als Word-Datei exportiert'),
+  import_docx: N('Word-Datei übernommen'),
+  read_docx: N('Word-Datei gelesen'),
 }
 
 export function toolLabel(tool) {

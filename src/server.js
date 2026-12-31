@@ -17,6 +17,9 @@ import { registerSubmissionTools } from './submissionTools.js'
 import { registerCommentTools } from './commentTools.js'
 import { registerReviewTools } from './reviewTools.js'
 import { getVenue } from './venues.js'
+import { registerDocxTools, docxKind, docxOptions } from './docxTools.js'
+import { Pandoc, projectToDocx } from './pandoc.js'
+import { WordFileStore, MAX_WORD_FILE_BYTES, KEEP_WORD_FILE_DAYS } from './wordFiles.js'
 import { ZoteroStore } from './zotero.js'
 import { registerZoteroTools } from './zoteroTools.js'
 import { registerDiffPdfTools, diffStoreKey } from './diffPdfTools.js'
@@ -50,7 +53,10 @@ const limiter = new RateLimiter({
 })
 const templates = new TemplateStore(overleaf.db)
 const compiles = new CompileStore(overleaf.db)
+const pandoc = new Pandoc(config.pandocUrl, { timeoutMs: config.pandocTimeoutSeconds * 1000 })
 await compiles.init()
+const wordFiles = new WordFileStore(overleaf.db)
+await wordFiles.init()
 
 // The account MCP_TOKEN acts as
 const tokenUserId = await overleaf.findUserIdByEmail(config.userEmail)
@@ -94,6 +100,7 @@ function createServer(user, key) {
   registerCommentTools(server, scoped)
   registerReviewTools(server, scoped, { getVenue })
   registerDiffPdfTools(server, scoped, config, compiles)
+  registerDocxTools(server, scoped, { config, pandoc, wordFiles })
   if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }
@@ -203,7 +210,7 @@ async function pipe(upstream, res, contentType, filename) {
 
 app.get('/mcp/download/:projectId/:file', async (req, res) => {
   const { projectId, file } = req.params
-  const kind = { 'output.pdf': 'pdf', 'project.zip': 'zip', 'changes.pdf': 'diff' }[file]
+  const kind = { 'output.pdf': 'pdf', 'project.zip': 'zip', 'changes.pdf': 'diff', 'project.docx': docxKind(req.query) }[file]
   if (
     !kind ||
     !/^[0-9a-f]{24}$/.test(projectId) ||
@@ -233,11 +240,19 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
       }
       return pipe(upstream, res, 'application/pdf', `${safeName}-changes.pdf`)
     }
+    if (file === 'project.docx') {
+      const { buffer } = await projectToDocx(pandoc, userView, project, docxOptions(req.query))
+      res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+      res.set('Content-Disposition', `attachment; filename="${safeName}.docx"`)
+      res.set('Cache-Control', 'no-store')
+      return res.send(buffer)
+    }
     if (!(await compiles.get(projectId))?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
     // Compiles again if the compile service no longer has the PDF
     const { response } = await fetchLastPdf(userView, compiles, project)
     return pipe(response, res, 'application/pdf', `${safeName}.pdf`)
   } catch (err) {
+    if (err instanceof OverleafError && !res.headersSent) return res.status(422).send(`${err.message}\n`)
     console.error(err)
     if (!res.headersSent) res.status(500).send('Download failed')
   }
@@ -259,6 +274,15 @@ app.put(
       // The user's rights now, not when the link was made
       const userView = overleaf.forUser(req.query.user)
       await userView.getProject(projectId, { write: true })
+      if (/\.docx?$/i.test(req.query.path)) {
+        // Overleaf refuses Word files on this interface; keep them for read_docx and import_docx
+        if (req.body.length > MAX_WORD_FILE_BYTES) return res.status(413).send('Word files can be at most 15 MB\n')
+        await wordFiles.set(projectId, req.query.path, req.body, req.query.user)
+        return res.send(
+          `Stored ${req.query.path} (${req.body.length} bytes) for read_docx and import_docx for ${KEEP_WORD_FILE_DAYS} days. ` +
+            'Overleaf does not keep Word files sent this way in the project.\n'
+        )
+      }
       await userView.putContents(projectId, req.query.path, req.body)
       res.send(`Uploaded ${req.query.path} (${req.body.length} bytes)\n`)
     } catch (err) {

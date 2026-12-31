@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
 - New tool `check_submission`: checks a paper before submitting it, in one
   pass and without compiling: word count and abstract length against the
@@ -44,6 +44,23 @@
   Comes with a download link (`/mcp/download/…/changes.pdf`), and `save_as`
   stores the PDF in the project. Counts as a compile for `COMPILE_LIMIT`.
 - The image now contains Perl and latexdiff 1.3.4 (about 47 MB more).
+- Word files for co-authors without LaTeX, through pandoc in a container of
+  its own (`pandoc/minimal`, optional; the image of this server stays the
+  same size). Set `PANDOC_URL` and uncomment the `pandoc` service in the
+  override.
+  - `export_docx`: the project as `.docx`, with equations as Word equations,
+    PDF figures as pictures, cross-references and citations formatted from the
+    `.bib` (optionally with a `.csl` style and a Word template for the
+    styles). Returns a download link and the LaTeX that was skipped.
+  - `read_docx`: a `.docx` in the project as Markdown with Word's tracked
+    changes and comments marked, so an assistant can carry a co-author's
+    edits over as suggestions.
+  - `import_docx`: a `.docx` as LaTeX, with its images and, for Zotero or
+    Mendeley citations, a `.bib`.
+  - Overleaf refuses `.docx` files through its interface, so
+    `create_upload_link` keeps a Word file in MongoDB for these tools for 7
+    days instead of putting it into the project.
+  - The status page shows whether pandoc answers.
 
 ## 1.8.1
 

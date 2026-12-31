@@ -31,3 +31,17 @@ services:
       - ../config/version:/etc/overleaf-version:ro
       # deploy/install.sh --backup-dir adds the backup folder here, read-only:
       # - /var/backups/overleaf:/backups:ro
+
+  # Word import and export (export_docx, import_docx, read_docx). Uncomment,
+  # set PANDOC_URL=http://pandoc:3030 in config/overleaf-mcp.env and run
+  # bin/up -d. pandoc's server mode reads no files and opens no connections.
+  # pandoc:
+  #   image: pandoc/minimal:3.8
+  #   container_name: pandoc
+  #   restart: always
+  #   command: ["server", "--port", "3030", "--timeout", "120"]
+  #   user: "65534:65534"
+  #   read_only: true
+  #   cap_drop: [ALL]
+  #   security_opt: ["no-new-privileges:true"]
+  #   mem_limit: 2g
