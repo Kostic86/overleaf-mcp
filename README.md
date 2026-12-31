@@ -123,6 +123,9 @@ see [Personal keys](#personal-keys).
 | `label_version` | Name a version, e.g. before larger changes |
 | `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
 | `post_chat_message` | Write to the project chat, e.g. suggestions instead of direct changes; shows up live in open editors |
+| `list_comments` | Comments of the review panel with file, line, commented text and replies |
+| `add_comment` | Attach a comment to a passage without changing the text |
+| `reply_to_comment`, `resolve_comment` | Answer a comment; mark it as resolved or open it again |
 
 </details>
 
@@ -553,9 +556,11 @@ Anyone who knows that URL has the key's access; treat it like a password.
   would go beyond that is refused with that reason. Copying a project (also
   with `copy_project`) takes over the text as if all suggestions were
   accepted, without marks or comments.
-- **Comments** on the text are not offered. Instead there is the project chat,
-  where an assistant can leave notes with file and line instead of changing
-  things.
+- **Comments** of the review panel need the same: with `TRACK_CHANGES=true`
+  the comment tools read, add, answer and resolve them, under the account the
+  server works for, and open editors show them right away. Without it they can
+  be read but not written; the project chat is there instead. Who may comment
+  or resolve follows Overleaf: reviewers resolve only comments they started.
 - **Moving files:** Overleaf has no internal interface for it, so `move_file`
   creates the file anew and then deletes the old one. The history shows a new
   file; the old file's history stays under its old name.

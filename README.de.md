@@ -129,6 +129,9 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `label_version` | Version benennen, z. B. vor größeren Änderungen |
 | `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
 | `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
+| `list_comments` | Kommentare der Review-Leiste mit Datei, Zeile, kommentiertem Text und Antworten |
+| `add_comment` | Einen Kommentar an eine Textstelle hängen, ohne den Text zu ändern |
+| `reply_to_comment`, `resolve_comment` | Einen Kommentar beantworten; als erledigt markieren oder wieder öffnen |
 
 </details>
 
@@ -620,9 +623,12 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Grund abgelehnt. Eine Kopie des Projekts (auch mit `copy_project`) enthält
   den Text, als wären alle Vorschläge angenommen, ohne Markierungen und
   Kommentare.
-- **Kommentare** am Text bietet der Server nicht an, sondern den Projekt-Chat:
-  Ein Assistent kann dort Anmerkungen mit Datei und Zeile hinterlassen, statt
-  selbst zu ändern.
+- **Kommentare** der Review-Leiste brauchen dasselbe: Mit `TRACK_CHANGES=true`
+  lesen, setzen, beantworten und erledigen die Kommentar-Werkzeuge sie, unter
+  dem Konto, für das der Server arbeitet, und offene Editoren zeigen sie
+  sofort. Ohne die Einstellung lassen sie sich lesen, aber nicht schreiben;
+  dann bleibt der Projekt-Chat. Wer kommentieren oder erledigen darf, folgt
+  Overleaf: Reviewer erledigen nur Kommentare, die sie selbst begonnen haben.
 - **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
