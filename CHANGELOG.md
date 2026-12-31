@@ -12,7 +12,7 @@
   stays as it is. If it does not compile, it is made again with safer markup.
   Comes with a download link (`/mcp/download/…/changes.pdf`), and `save_as`
   stores the PDF in the project. Counts as a compile for `COMPILE_LIMIT`.
-- The image now contains Perl and latexdiff 1.3.4 (about 40 MB more).
+- The image now contains Perl and latexdiff 1.3.4 (about 47 MB more).
 
 ## 1.8.1
 

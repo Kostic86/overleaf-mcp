@@ -2,6 +2,7 @@
 # Installs latexdiff (stand-alone version with Algorithm::Diff built in, as
 # its Makefile builds latexdiff-so) to $1, default /usr/local/bin/latexdiff.
 # Needs perl, wget or curl, tar, awk and sha256sum. Used by the Dockerfile and CI.
+# LATEXDIFF_TARBALL: use this file instead of downloading (still checked).
 set -eu
 
 VERSION=1.3.4
@@ -11,7 +12,10 @@ URL="https://github.com/ftilmann/latexdiff/archive/refs/tags/$VERSION.tar.gz"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-if command -v curl >/dev/null 2>&1; then
+if [ -n "${LATEXDIFF_TARBALL:-}" ]; then
+  # Downloaded beforehand, e.g. where the build has no direct internet access
+  cp "$LATEXDIFF_TARBALL" "$work/latexdiff.tar.gz"
+elif command -v curl >/dev/null 2>&1; then
   curl -fsSL -o "$work/latexdiff.tar.gz" "$URL"
 else
   wget -q -O "$work/latexdiff.tar.gz" "$URL"
