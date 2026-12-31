@@ -9,6 +9,7 @@ export function fakeOverleaf(docs) {
     tree: () => Object.keys(docs).map(path => ({ type: 'doc', path, id: path })),
     getDocText: async (_, id) => docs[id],
     getDoc: async (_, id) => ({ lines: docs[id].split('\n'), version: 1 }),
+    wantsTrackChanges: () => false,
     changeDocText: async (_, id, doc, text) => { docs[id] = text },
   }
 }

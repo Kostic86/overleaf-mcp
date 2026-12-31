@@ -162,7 +162,10 @@ export function registerReferenceTools(server, overleaf) {
             stillMissing: missing.length ? missing : undefined,
           })
         }
-        if (additions.length) await overleaf.changeDocText(projectId, file.id, doc, insertFields(content, additions))
+        if (additions.length) {
+          const trackChanges = overleaf.wantsTrackChanges(project)
+          await overleaf.changeDocText(projectId, file.id, doc, insertFields(content, additions), null, { trackChanges })
+        }
       }
       if (!results.length) return text('No entry with a DOI lacks required fields.')
       return text({ results, more: more ? `${more} more entries can be completed; call again` : undefined })
