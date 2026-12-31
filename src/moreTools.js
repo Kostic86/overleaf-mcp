@@ -77,7 +77,7 @@ async function writePath(overleaf, project, path, buffer, isText) {
   const entry = overleaf.findEntry(project, path)
   if (entry?.type === 'folder') throw new OverleafError(`${path} is a folder`)
   if (entry?.type === 'doc' && isText) {
-    await overleaf.setDocText(projectId, entry.id, buffer.toString('utf8'))
+    await overleaf.replaceDocText(project, entry.id, buffer.toString('utf8'))
     return
   }
   await overleaf.putContents(projectId, path, buffer)

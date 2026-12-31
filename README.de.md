@@ -34,7 +34,7 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | `list_files` | Ordner, Dokumente und Binärdateien eines Projekts, dazu das Hauptdokument |
 | `read_file` | Dokument als Text, optional nur bestimmte Zeilen und mit Zeilennummern; Bilder bis 1 MB als Bild |
 | `search_project` | Text oder regulären Ausdruck in allen Dokumenten suchen |
-| `edit_file` | Textstellen ersetzen; jede Stelle muss genau einmal vorkommen |
+| `edit_file` | Textstellen ersetzen; jede Stelle muss genau einmal vorkommen. Auf Wunsch als nachverfolgte Änderung |
 | `write_file` | Textdatei anlegen oder komplett ersetzen; fehlende Ordner werden angelegt |
 | `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
 | `create_upload_link` | 15 Minuten gültiger Link, an den der Client eine Binärdatei per `curl --upload-file` schickt (kein Base64 durch das Modell) |
@@ -546,11 +546,18 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   und der Download-Link neu.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
-- **Kommentare und Änderungsverfolgung:** Die Review-Funktion von Overleaf
-  (Kommentare am Text, „Track changes“) gehört zu Server Pro; in der
-  Community Edition blendet der Editor sie aus. Der Server bietet deshalb
-  keine Kommentare an, sondern den Projekt-Chat: Ein Assistent kann dort
-  Anmerkungen mit Datei und Zeile hinterlassen, statt selbst zu ändern.
+- **Änderungsverfolgung („Track changes“)** gehört zu Server Pro; in der
+  Community Edition blendet der Editor sie aus. Wo sie nachgerüstet ist (zum
+  Beispiel mit dem Modul `track-changes` aus
+  [overleaf-cep](https://github.com/yu-i-i/overleaf-cep)), setzt du
+  `TRACK_CHANGES=true`. Dann nehmen `edit_file` und `write_file` die Option `track_changes: true` und tragen ihre Änderung
+  als Vorschlag ein, den man im Review-Panel annimmt oder ablehnt. Ohne die
+  Option folgen alle Werkzeuge, die Text ändern, dem Modus, den das Konto im
+  Projekt eingestellt hat (Bearbeiten oder Überprüfen). Lässt sich eine
+  Änderung nicht nachverfolgen, wird nichts geändert.
+- **Kommentare** am Text bietet der Server nicht an, sondern den Projekt-Chat:
+  Ein Assistent kann dort Anmerkungen mit Datei und Zeile hinterlassen, statt
+  selbst zu ändern.
 - **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der

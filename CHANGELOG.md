@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0
+
+- `edit_file` and `write_file` take `track_changes`: the change is recorded as
+  a suggestion that people accept or reject in Overleaf's review panel. Needs
+  an Overleaf with track changes (Server Pro, or a Community Edition with the
+  `track-changes` module) and `TRACK_CHANGES=true`; otherwise the call is
+  refused and nothing changes.
+- Without the option, all tools that change text (also `add_reference`,
+  `complete_references`, `import_from_zotero` and `restore_file`) follow the
+  mode the account has set for the project: Editing or Reviewing.
+
 ## 1.7.0
 
 - New tool `compare_with_zotero`: compares the `.bib` files of a project with

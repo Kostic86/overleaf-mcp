@@ -133,5 +133,8 @@ export function loadConfig() {
     // editor, so that text others type at the same time is kept. Set to
     // false to write whole documents instead (as write_file does).
     otEdits: process.env.OT_EDITS !== 'false',
+    // The editor has track changes (Server Pro, or the track-changes module
+    // added to the Community Edition). Overleaf gives no way to find out.
+    trackChanges: process.env.TRACK_CHANGES === 'true',
   }
 }

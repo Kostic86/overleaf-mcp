@@ -161,6 +161,17 @@ export const projectArg = z
 export const pathArg = z
   .string()
   .describe('File path inside the project, e.g. "main.tex" or "sections/intro.tex"')
+const trackChangesArg = z
+  .boolean()
+  .optional()
+  .describe(
+    'true: record the change as a suggestion (track changes) that people accept or reject in the review panel; ' +
+      'false: edit directly. Default: the mode the user has set for the project in the editor (Editing or Reviewing)'
+  )
+
+function trackedNote(tracked) {
+  return tracked ? ' as tracked changes, to be accepted or rejected in the review panel in Overleaf' : ''
+}
 
 export function registerTools(server, overleaf, config, compiles, templates) {
   server.registerTool(
@@ -310,17 +321,21 @@ export function registerTools(server, overleaf, config, compiles, templates) {
         project: projectArg,
         path: pathArg,
         content: z.string().describe('The complete new content'),
+        track_changes: trackChangesArg,
       },
       annotations: { destructiveHint: true },
     },
-    handle(async ({ project: ref, path, content }) => {
+    handle(async ({ project: ref, path, content, track_changes }) => {
       const project = await overleaf.getProject(ref, { write: true })
       const projectId = project._id.toString()
       const entry = overleaf.findEntry(project, path)
       if (entry?.type === 'folder') throw new OverleafError(`${path} is a folder`)
       if (entry?.type === 'doc') {
-        await overleaf.setDocText(projectId, entry.id, content)
-        return text(`Updated ${entry.path} (${content.split('\n').length} lines)`)
+        const tracked = await overleaf.replaceDocText(project, entry.id, content, track_changes)
+        return text(`Updated ${entry.path} (${content.split('\n').length} lines)${trackedNote(tracked)}`)
+      }
+      if (track_changes) {
+        throw new OverleafError(`${path} is not an existing text document; only changes to one can be tracked. Nothing was changed.`)
       }
       await overleaf.putContents(projectId, path, Buffer.from(content, 'utf8'))
       return text(`${entry ? 'Replaced' : 'Created'} ${normalisePath(path)}`)
@@ -334,7 +349,7 @@ export function registerTools(server, overleaf, config, compiles, templates) {
       description:
         'Replace text in a document. Each old_text must occur exactly once at the moment it is applied; ' +
         'include enough surrounding text to make it unique. Edits are applied in order and saved together. ' +
-        'Open editors update live.',
+        'Open editors update live. Set track_changes when the user wants to review the changes.',
       inputSchema: {
         project: projectArg,
         path: pathArg,
@@ -346,15 +361,17 @@ export function registerTools(server, overleaf, config, compiles, templates) {
             })
           )
           .min(1),
+        track_changes: trackChangesArg,
       },
       annotations: { destructiveHint: true },
     },
-    handle(async ({ project: ref, path, edits }) => {
+    handle(async ({ project: ref, path, edits, track_changes }) => {
       const project = await overleaf.getProject(ref, { write: true })
       const projectId = project._id.toString()
       const entry = overleaf.findEntry(project, path)
       if (!entry) throw new OverleafError(`File not found: ${path}`)
       if (entry.type !== 'doc') throw new OverleafError(`${path} is not a text document`)
+      const trackChanges = overleaf.wantsTrackChanges(project, track_changes)
 
       const doc = await overleaf.getDoc(projectId, entry.id)
       let content = doc.lines.join('\n')
@@ -374,8 +391,8 @@ export function registerTools(server, overleaf, config, compiles, templates) {
       })
       // Sent as an operation on the version read above, so text others
       // type meanwhile is merged in, not overwritten
-      await overleaf.changeDocText(projectId, entry.id, doc, content, op)
-      return text(`Applied ${edits.length} edit(s) to ${entry.path}`)
+      await overleaf.changeDocText(projectId, entry.id, doc, content, op, { trackChanges })
+      return text(`Applied ${edits.length} edit(s) to ${entry.path}${trackedNote(trackChanges)}`)
     })
   )
 
