@@ -126,6 +126,7 @@ see [Personal keys](#personal-keys).
 | `list_comments` | Comments of the review panel with file, line, commented text and replies |
 | `add_comment` | Attach a comment to a passage without changing the text |
 | `reply_to_comment`, `resolve_comment` | Answer a comment; mark it as resolved or open it again |
+| `start_review` | Review mode: read the paper as a reviewer, optionally for a venue (its criteria and how its papers are written), and leave comments instead of changing the text |
 
 </details>
 

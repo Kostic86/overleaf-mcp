@@ -15,6 +15,8 @@ import { registerReferenceTools } from './referenceTools.js'
 import { registerLintTools } from './lintTools.js'
 import { registerSubmissionTools } from './submissionTools.js'
 import { registerCommentTools } from './commentTools.js'
+import { registerReviewTools } from './reviewTools.js'
+import { getVenue } from './venues.js'
 import { ZoteroStore } from './zotero.js'
 import { registerZoteroTools } from './zoteroTools.js'
 import { RateLimiter } from './rateLimit.js'
@@ -89,6 +91,7 @@ function createServer(user, key) {
   registerLintTools(server, scoped)
   registerSubmissionTools(server, scoped)
   registerCommentTools(server, scoped)
+  registerReviewTools(server, scoped, { getVenue })
   if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }

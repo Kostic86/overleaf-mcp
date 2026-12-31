@@ -134,6 +134,7 @@ const TOOL_LABELS = {
   add_comment: N('Kommentar angehängt'),
   reply_to_comment: N('Kommentar beantwortet'),
   resolve_comment: N('Kommentar erledigt'),
+  start_review: N('Begutachtung begonnen'),
   get_compile_log: N('Kompilier-Log gelesen'),
   get_download_link: N('Download-Link erzeugt'),
   list_history: N('Verlauf angesehen'),

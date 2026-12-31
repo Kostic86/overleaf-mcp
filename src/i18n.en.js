@@ -171,6 +171,7 @@ export const EN = {
   "Kommentar angehängt": "Added a comment",
   "Kommentar beantwortet": "Replied to a comment",
   "Kommentar erledigt": "Resolved a comment",
+  "Begutachtung begonnen": "Started a review",
   "Chat-Nachricht geschrieben": "Wrote a chat message",
   "Kompilier-Log gelesen": "Read the compile log",
   "Download-Link erzeugt": "Created a download link",
