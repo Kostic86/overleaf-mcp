@@ -48,8 +48,12 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | „Ist mein Literaturverzeichnis vollständig?“ | Findet Zitate ohne Eintrag sowie ungenutzte und doppelte Einträge und ergänzt fehlende Felder über die DOI. |
 | „Übernimm die Paper aus meiner Zotero-Sammlung.“ | Jede Person verbindet ihr eigenes Zotero. Der Server liest dort nur. |
 | „Was aus meinem Zotero fehlt in diesem Paper noch und würde passen?“ | Gleicht die Literatur des Projekts mit der ganzen Bibliothek oder einer Sammlung ab, auch bei Tausenden Werken. |
+| „Ist mein Paper bereit für CHI?“ | Prüft Länge, Vorlage, Anonymisierung, offene To-dos, Literatur und Alt-Texte in einem Durchgang gegen die Regeln der Konferenz. |
+| „Begutachte mein Paper wie ein CSCW-Gutachter.“ | Konferenz-Profile sagen dem Assistenten, wie die Konferenz begutachtet und wie Paper dort üblicherweise geschrieben sind. |
 | „Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“ | Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen. |
+| „Mach für die Gutachter eine PDF mit allen Änderungen seit der eingereichten Fassung.“ | latexdiff markiert Neues blau und Gestrichenes rot durchgestrichen, auch in allen `\input`-Dateien. |
 | „Leg meine Abschlussarbeit aus der Vorlage an.“ | Admins bieten Projekte als Vorlagen an, alle können damit anfangen. |
+| „Schick David das Paper als Word-Datei. Hier ist seine Fassung zurück, übernimm seine Änderungen als Vorschläge.“ | Exportiert das Projekt als `.docx` und liest die zurückgeschickte Datei mit Word-Änderungen und Kommentaren (braucht [pandoc](#word-dateien)). |
 | „Nur lesen, nichts ändern.“ | Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder ablaufen. Du siehst, was deine Assistenten getan haben. |
 
 Prüfungen, Zotero und Vorlagen gehen auch im Browser ganz ohne KI, siehe
@@ -57,7 +61,7 @@ Prüfungen, Zotero und Vorlagen gehen auch im Browser ganz ohne KI, siehe
 
 ## Werkzeuge
 
-37 Werkzeuge in fünf Gruppen. Der Server arbeitet nur mit Projekten, auf die
+40 Werkzeuge in sechs Gruppen. Der Server arbeitet nur mit Projekten, auf die
 das Konto des Schlüssels Zugriff hat. Projekte, die es nur lesen darf, kann es
 auch über den Server nur lesen. Schlüssel lassen sich weiter einschränken,
 siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
@@ -101,6 +105,8 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
 | `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
 | `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
+| `check_submission` | Prüfung vor der Einreichung, auf Wunsch gegen ein Konferenz-Profil: Länge, Abstract, Vorlage und Klassenoptionen, Anonymisierung, Offenes (`\todo`, Platzhalter, `??`), Literatur und Alt-Texte |
+| `venue_profile` | Konferenz-Profile (CHI, CSCW, ICRS): Termine, Regeln, Begutachtung und Kriterien und wie Paper dort üblicherweise geschrieben sind, mit Quellen |
 | `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
 **Literatur und Zotero**
@@ -114,6 +120,14 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `compare_with_zotero` | Die `.bib`-Dateien eines Projekts mit Zotero (Bibliothek oder Sammlung) abgleichen: was schon da ist, was fehlt, was nicht in Zotero steht |
 | `import_from_zotero` | Werke oder eine ganze Sammlung aus Zotero in die `.bib`-Datei übernehmen |
 
+**Word-Dateien** (brauchen [pandoc](#word-dateien))
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `export_docx` | Das Projekt als Word-Datei für Mitautoren ohne LaTeX: ein Download-Link und dazu, was sich nicht übertragen ließ |
+| `read_docx` | Eine `.docx` im Projekt als Text, mit markierten Word-Änderungen und Kommentaren, um die Änderungen von Mitautoren zu übernehmen |
+| `import_docx` | Eine `.docx` in LaTeX umwandeln: `.tex`, Bilder und bei Zotero- oder Mendeley-Zitaten eine `.bib` |
+
 **Versionen und Chat**
 
 | Werkzeug | Zweck |
@@ -121,10 +135,15 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
 | `read_file_version` | Datei so lesen, wie sie bei einer Version war |
 | `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
+| `create_diff_pdf` | PDF mit markierten Änderungen zwischen zwei Versionen (latexdiff), z. B. für Gutachter; Versionen per Nummer oder Label |
 | `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
 | `label_version` | Version benennen, z. B. vor größeren Änderungen |
 | `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
 | `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
+| `list_comments` | Kommentare der Review-Leiste mit Datei, Zeile, kommentiertem Text und Antworten |
+| `add_comment` | Einen Kommentar an eine Textstelle hängen, ohne den Text zu ändern |
+| `reply_to_comment`, `resolve_comment` | Einen Kommentar beantworten; als erledigt markieren oder wieder öffnen |
+| `start_review` | Review-Modus: das Paper wie ein Gutachter lesen, auf Wunsch für eine Konferenz (ihre Kriterien und wie ihre Paper geschrieben sind), und Kommentare hinterlassen statt den Text zu ändern |
 
 </details>
 
@@ -601,6 +620,17 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Download-Links auch nach einem Neustart funktionieren. Die PDF selbst liegt
   beim Compile-Dienst; hat der sie schon aufgeräumt, kompilieren `view_pdf`
   und der Download-Link neu.
+- **PDF mit Änderungen:** `create_diff_pdf` lässt latexdiff im MCP-Container
+  laufen (das Image bringt Perl und latexdiff 1.3.4 mit) und den Compile-Dienst
+  daraus eine PDF machen, in einem eigenen Arbeitsordner. Die PDF im Editor und
+  die von `compile` bleiben also, wie sie sind. Änderungen in Dateien, die mit
+  `\input` und `\include` eingebunden sind, werden markiert; das
+  Literaturverzeichnis entsteht aus den aktuellen `.bib`-Dateien und ist nicht
+  markiert. Lässt sich das markierte Dokument nicht kompilieren, entsteht es
+  ein zweites Mal mit geänderten Formeln als Ganzes markiert und Abbildungen
+  ohne Markierung (und nur farbig, wenn TeX Live kein `ulem` hat wie das
+  Standard-Image von Overleaf). Der Download-Link geht, solange der Compile-Dienst die PDF
+  hat; mit `save_as` landet eine Kopie im Projekt.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.
 - **Änderungsverfolgung („Track changes“)** gehört zu Server Pro; in der
@@ -616,9 +646,38 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Grund abgelehnt. Eine Kopie des Projekts (auch mit `copy_project`) enthält
   den Text, als wären alle Vorschläge angenommen, ohne Markierungen und
   Kommentare.
-- **Kommentare** am Text bietet der Server nicht an, sondern den Projekt-Chat:
-  Ein Assistent kann dort Anmerkungen mit Datei und Zeile hinterlassen, statt
-  selbst zu ändern.
+- **Kommentare** der Review-Leiste brauchen dasselbe: Mit `TRACK_CHANGES=true`
+  lesen, setzen, beantworten und erledigen die Kommentar-Werkzeuge sie, unter
+  dem Konto, für das der Server arbeitet, und offene Editoren zeigen sie
+  sofort. Ohne die Einstellung lassen sie sich lesen, aber nicht schreiben;
+  dann bleibt der Projekt-Chat. Wer kommentieren oder erledigen darf, folgt
+  Overleaf: Reviewer erledigen nur Kommentare, die sie selbst begonnen haben.
+- **Word-Dateien** <a id="word-dateien"></a>: `export_docx`, `read_docx` und
+  `import_docx` wandeln mit [pandoc](https://pandoc.org) um. pandoc läuft als
+  eigener kleiner Container (`pandoc/minimal`, amd64 und arm64, etwa 180 MB),
+  damit das Image dieses Servers für alle, die Word nicht brauchen, so bleibt,
+  wie es ist. Dazu den Dienst `pandoc` in `config/docker-compose.override.yml`
+  einkommentieren (siehe
+  [`deploy/docker-compose.override.yml`](deploy/docker-compose.override.yml)),
+  `PANDOC_URL=http://pandoc:3030` setzen und `bin/up -d` ausführen. Im
+  Servermodus liest pandoc keine Dateien und baut keine Verbindungen auf; der
+  Server schickt ihm alles, was eine Umwandlung braucht. Der Export behält Text,
+  Überschriften, Listen, Tabellen, Fußnoten, Formeln (als Word-Formeln),
+  Abbildungen (PDF-Abbildungen als Bild ihrer ersten Seite), Querverweise und
+  Zitate (aus der `.bib` gesetzt, standardmäßig Chicago Autor-Jahr, oder mit
+  einer `.csl` aus dem Projekt). Das Layout der Dokumentklasse kommt nicht mit;
+  eine Zusammenfassung vor `\begin{document}` (acmart) wird in den Text
+  übernommen. Die Formatvorlagen einer Word-Vorlage, etwa eines Journals, gibt
+  `reference_doc` vor. Formelnummern gehen verloren. Word-Änderungen und
+  Kommentare kommen über `read_docx` zurück; ein Assistent kann dann jede
+  Änderung mit `edit_file` als Vorschlag eintragen.
+  Overleaf nimmt `.docx`-Dateien über die Schnittstelle, über die dieser
+  Server schreibt, nicht an. Eine Word-Datei, die über `create_upload_link`
+  kommt, hebt der Server deshalb 7 Tage selbst auf (MongoDB-Sammlung
+  `mcpWordFiles`) statt im Projekt; eine im Editor hochgeladene liegt im
+  Projekt. `import_docx` schreibt ein vollständiges Dokument mit pandocs
+  Präambel; die braucht Pakete wie `xcolor`, die dem kleinen TeX Live des
+  Standard-Images von Overleaf fehlen (`tlmgr install`).
 - **Verschieben:** Overleaf hat dafür keine interne Schnittstelle.
   `move_file` legt die Datei deshalb neu an und löscht danach die alte. Im
   Verlauf steht das als neue Datei; offene Editoren schließen den Tab der
@@ -653,6 +712,20 @@ Der Server muss dabei im Netzwerk-Namespace eines laufenden
 ```bash
 docker run --rm --network container:sharelatex -v "$PWD":/app -w /app --env-file .env node:22-alpine node src/server.js
 ```
+
+## Konferenz-Profile
+
+`check_submission` und `venue_profile` nutzen eine JSON-Datei je Konferenz in
+[`src/venues/`](src/venues/): Format und Klassenoptionen, Länge,
+Anonymisierung, Barrierefreiheit, wie begutachtet wird (`review`) und wie
+Paper dort üblicherweise geschrieben sind (`writing`, Gepflogenheiten statt
+Regeln). Jedes Profil nennt seine Quellen und das Datum der Prüfung
+(`checked`); was keine offizielle Seite bestätigt, steht unter `unconfirmed`.
+Die Regeln ändern sich jedes Jahr: Um eine Konferenz zu ergänzen oder zu
+aktualisieren, ohne auf ein Release zu warten, legt man Dateien mit denselben
+Feldern in einen Ordner, bindet ihn in den Container ein und setzt
+`VENUES_DIR` darauf. Eine Datei mit derselben `id` ersetzt das mitgelieferte
+Profil.
 
 ## Lizenz
 

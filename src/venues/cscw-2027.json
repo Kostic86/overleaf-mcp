@@ -1,0 +1,199 @@
+{
+  "id": "cscw-2027",
+  "name": "CSCW 2027 (PACM HCI, CSCW track)",
+  "series": "CSCW",
+  "year": 2027,
+  "track": "Papers (PACM HCI CSCW track or ToCHI)",
+  "checked": "2026-12-31",
+  "sources": [
+    {
+      "url": "https://cscw.acm.org/2027/",
+      "about": "CSCW 2027: Philadelphia, 16-20 October 2027, submissions to PACM HCI CSCW open, no deadline"
+    },
+    {
+      "url": "https://cscw.acm.org/rolling.html",
+      "about": "Call for papers for CSCW 2027 and beyond: PACM HCI/CSCW or ToCHI, no deadlines"
+    },
+    {
+      "url": "https://cscw.acm.org/2026/papers.html",
+      "about": "Last full call (CSCW 2026): scope, anonymity, template, length, review process, LLM policy"
+    }
+  ],
+  "unconfirmed": [
+    "format",
+    "length",
+    "anonymity",
+    "accessibility",
+    "review",
+    "writing.structure"
+  ],
+  "dates": [
+    {
+      "what": "Submission: rolling, no deadline",
+      "date": null,
+      "timezone": null
+    },
+    {
+      "what": "Conference, Philadelphia",
+      "date": "2027-10-16/2027-10-20",
+      "timezone": null
+    }
+  ],
+  "format": {
+    "documentclass": "acmart",
+    "options": [
+      "acmsmall",
+      "review",
+      "anonymous"
+    ],
+    "columns": 1,
+    "template": "ACM journal template with acmsmall (Overleaf: ACM Journals New Master Template)",
+    "notes": [
+      "A completely different template is desk-rejected.",
+      "Revisions keep the template of the first submission.",
+      "Papers are journal articles in PACM HCI; presenting needs an accepted paper there or in ToCHI (in CSCW scope)."
+    ]
+  },
+  "length": {
+    "unit": "words",
+    "min": null,
+    "max": null,
+    "recommended": [
+      5000,
+      12000
+    ],
+    "hardMax": null,
+    "abstractMax": null,
+    "excludes": [],
+    "notes": [
+      "No fixed limit. Under 5,000 or over 12,000 words gets additional scrutiny.",
+      "Reviewers weigh the contribution relative to the length; incommensurate length is desk-rejected.",
+      "Appendices are allowed, but reviewers need not use them for the decision."
+    ]
+  },
+  "anonymity": {
+    "required": true,
+    "mode": "double-blind",
+    "classOptions": [
+      "anonymous"
+    ],
+    "rules": [
+      "Remove names and affiliations, including references to universities, companies, labs and cities.",
+      "Remove grant information that identifies authors or institution.",
+      "Remove mock author names left over from the template.",
+      "Images must not disclose the authors or suggest the affiliation.",
+      "Check first page, headers and footers, images, acknowledgments and the metadata of all files; in revisions also the annotated version with tracked changes.",
+      "Preprints on arXiv or SSRN are allowed, but do not publicise the work until review is complete."
+    ]
+  },
+  "accessibility": {
+    "altText": "recommended",
+    "notes": [
+      "In acmart the text alternative of a figure is \\Description{...}."
+    ]
+  },
+  "review": {
+    "process": "Tiered review (CSCW 2026 model): a senior PC member (SPC) and a PC member first decide Revise for External Review or Assisted Desk Reject; then two external reviewers, decision Conditional Accept with Minor Changes, Revise and Resubmit, or Reject; resubmissions go to the same reviewers. Decisions about 2-4 months after submission.",
+    "criteria": [
+      {
+        "name": "Scope",
+        "question": "Does the paper focus on social aspects of technology mediation, beyond benefit to individual users?"
+      },
+      {
+        "name": "Contextualisation in CSCW",
+        "question": "Is it situated in the CSCW literature, with clear reference to CSCW concepts or theories that inform it, are affected or are proposed?"
+      },
+      {
+        "name": "Contribution relative to length",
+        "question": "Does the contribution justify the length?"
+      },
+      {
+        "name": "Quality",
+        "question": "Is it completed work of publishable quality, with sound methods and supported claims?"
+      },
+      {
+        "name": "Originality",
+        "question": "Is it original and distinct from the authors' related publications (overlap disclosed)?"
+      }
+    ],
+    "deskReject": [
+      "Out of scope",
+      "Incomplete or not of publishable quality",
+      "Improperly anonymised",
+      "Completely different template",
+      "Length incommensurate with contribution",
+      "Undisclosed overlap with prior or parallel submissions",
+      "Authors not volunteering to review (3 reviews per paper)"
+    ],
+    "notes": [
+      "LLM-generated text beyond editing the authors' own text must be marked; acmart hides acknowledgments in review mode, so an LLM disclosure must be visible elsewhere.",
+      "Reviewers may not use LLMs to write or translate reviews, and may not share paper content with an LLM; grammar checks of the review are allowed."
+    ]
+  },
+  "writing": {
+    "basis": "From the CSCW scope statement and the call; the share of each part is an estimate from typical CSCW papers, not a rule.",
+    "structure": [
+      {
+        "part": "Introduction",
+        "share": "10%",
+        "purpose": "Phenomenon, why it matters for cooperative work or social computing, research questions, contributions"
+      },
+      {
+        "part": "Related work / Background",
+        "share": "15-20%",
+        "purpose": "Often theory-driven (practice theory, infrastructuring, articulation work, appropriation); positions the paper in CSCW debates"
+      },
+      {
+        "part": "Methods",
+        "share": "15-20%",
+        "purpose": "Fieldwork, interviews, ethnography or mixed methods, with access, ethics, positionality and analysis in detail"
+      },
+      {
+        "part": "Findings",
+        "share": "30-40%",
+        "purpose": "Rich empirical description with quotes and vignettes"
+      },
+      {
+        "part": "Discussion",
+        "share": "15-20%",
+        "purpose": "Conceptual contribution back to CSCW concepts, implications for design or policy, limitations"
+      },
+      {
+        "part": "Conclusion",
+        "share": "short",
+        "purpose": "Contribution in a few sentences"
+      }
+    ],
+    "contributionTypes": [
+      "empirical (qualitative or quantitative)",
+      "conceptual or theoretical",
+      "system or design",
+      "methodological",
+      "dataset"
+    ],
+    "style": [
+      "Focus on social aspects of technology: groups, organisations, communities, networks, not individual users.",
+      "Explicit engagement with CSCW concepts and theories (e.g. articulation work, awareness, infrastructuring, appropriation) and earlier CSCW work.",
+      "Journal format allows thorough empirical sections; length must still match the contribution.",
+      "Positionality and ethics are discussed openly for fieldwork in sensitive settings."
+    ],
+    "pitfalls": [
+      "Findings without a conceptual contribution",
+      "Missing link to the CSCW literature",
+      "Design implications tacked on"
+    ],
+    "sources": [
+      {
+        "url": "https://cscw.acm.org/2026/papers.html",
+        "about": "Scope: social aspects, CSCW concepts and theories"
+      }
+    ]
+  },
+  "checks": {
+    "aiStatement": false,
+    "avoidCommands": []
+  },
+  "notes": [
+    "CSCW 2027 has no separate call yet; rules come from the CSCW 2026 call and may change. Since 2026 submissions go to PACM HCI CSCW directly."
+  ]
+}

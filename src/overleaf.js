@@ -680,13 +680,104 @@ export class Overleaf {
     })
     await checkResponse(res, 'Sending the chat message')
     const message = await res.json()
-    const user = await this.getUser(this.userId)
-    message.user = { id: this.userId.toString() }
-    for (const key of ['first_name', 'last_name', 'email']) {
-      if (user?.[key]) message.user[key] = user[key]
-    }
+    message.user = await this._personalInfo()
     const live = await this.publishEditorEvent(projectId, 'new-chat-message', message)
     return { message, live }
+  }
+
+  // ---------------------------------------------------------------------
+  // Comments of the review panel (chat threads, anchored in the documents)
+  // ---------------------------------------------------------------------
+
+  /** The user as the editor shows authors: { id, first_name, last_name, email }. */
+  async _personalInfo() {
+    const user = await this.getUser(this.userId)
+    const info = { id: this.userId.toString() }
+    for (const key of ['first_name', 'last_name', 'email']) {
+      if (user?.[key]) info[key] = user[key]
+    }
+    return info
+  }
+
+  /** All comment threads of a project: { threadId: { messages, resolved, … } }. */
+  async getThreads(projectId) {
+    const res = await fetch(`${this.config.chatUrl}/project/${projectId}/threads`)
+    await checkResponse(res, 'Reading the comments')
+    return await res.json()
+  }
+
+  /** Add a message to a comment thread (a reply, or the first message of a new one). */
+  async sendCommentMessage(projectId, threadId, content) {
+    this.assertKeyMayChange(projectId)
+    const res = await fetch(`${this.config.chatUrl}/project/${projectId}/thread/${threadId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: this.userId.toString(), content }),
+    })
+    await checkResponse(res, 'Sending the comment')
+    const message = await res.json()
+    message.user = await this._personalInfo()
+    const live = await this.publishEditorEvent(projectId, 'new-comment', threadId, message)
+    return { message, live }
+  }
+
+  /**
+   * Anchor a new comment thread on text of a document, the way the editor
+   * does: the first message goes to chat, then a comment operation
+   * ({ c, p, t }) to document-updater. The text itself does not change.
+   */
+  async addComment(projectId, docId, { position, quote, content }) {
+    this.assertKeyMayChange(projectId)
+    const doc = await this.getDoc(projectId, docId)
+    const text = doc.lines.join('\n')
+    if (text.slice(position, position + quote.length) !== quote) {
+      throw new OverleafError('The document changed meanwhile; read it again. Nothing was added.')
+    }
+    if (!(doc.type == null || doc.type === 'sharejs-text-ot') || !Number.isInteger(doc.version)) {
+      throw new OverleafError('Comments cannot be added to this document from here. Nothing was added.')
+    }
+    // Like RangesTracker.generateId: an 18-digit seed, then 000001
+    const threadId =
+      Math.floor(Date.now() / 1000).toString(16).padStart(8, '0') + randomBytes(5).toString('hex') + '000001'
+    await this.sendCommentMessage(projectId, threadId, content)
+    try {
+      await this.submitTextOp(projectId, docId, doc.version, [{ c: quote, p: position, t: threadId }], docHash(text), false, {
+        confirmStored: true,
+      })
+    } catch (err) {
+      // A message without its place in the text would show nowhere: take it back
+      await fetch(`${this.config.chatUrl}/project/${projectId}/thread/${threadId}`, { method: 'DELETE' }).catch(() => {})
+      if (err instanceof EditNotProcessedError) {
+        throw new OverleafError(`The comment could not be added (${err.message}). Nothing was added.`)
+      }
+      throw err
+    }
+    return threadId
+  }
+
+  /** Mark a comment thread as resolved, or open it again, in chat and in the document. */
+  async setThreadResolved(projectId, docId, threadId, resolved) {
+    this.assertKeyMayChange(projectId)
+    const userId = this.userId.toString()
+    const action = resolved ? 'resolve' : 'reopen'
+    const post = async (url, what) =>
+      checkResponse(
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId }),
+        }),
+        what
+      )
+    // Same order as Overleaf's own controller: chat first, then the document
+    await post(`${this.config.chatUrl}/project/${projectId}/thread/${threadId}/${action}`, `Marking the comment (${action})`)
+    await post(
+      `${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}/comment/${threadId}/${action}`,
+      `Marking the comment in the document (${action})`
+    )
+    return resolved
+      ? this.publishEditorEvent(projectId, 'resolve-thread', threadId, await this._personalInfo())
+      : this.publishEditorEvent(projectId, 'reopen-thread', threadId)
   }
 
   /** Users by id (as string) with name and email, for showing authors. */
@@ -877,7 +968,7 @@ export class Overleaf {
    * the editor (Overleaf 6.3: per-project queue, results on editor-events)
    * and wait until it is applied.
    */
-  async submitTextOp(projectId, docId, version, op, hash, trackChanges = false) {
+  async submitTextOp(projectId, docId, version, op, hash, trackChanges = false, { confirmStored = trackChanges } = {}) {
     let redis
     try {
       redis = await this._redis()
@@ -920,8 +1011,8 @@ export class Overleaf {
         // document-updater announces the op before it stores it. Storing
         // fails when the document's tracked changes grow too large (over
         // 2000, or 3 MB): then an error follows and nothing is kept. Only
-        // tracked changes add to them, so only those are checked.
-        settle(trackChanges ? 'announced' : 'applied')
+        // tracked changes and comments add to them, so only those are checked.
+        settle(confirmStored ? 'announced' : 'applied')
       } else if (data.error && !errorMessage) {
         // Maybe ours, maybe someone else's: look again shortly
         errorMessage = data.error
@@ -1157,10 +1248,7 @@ export class Overleaf {
       throw new OverleafError(`Main file not found: ${rootResourcePath}`)
     }
 
-    const usedCompiler = compiler || project.compiler || 'pdflatex'
-    if (!VALID_COMPILERS.includes(usedCompiler)) {
-      throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
-    }
+    const options = this.compileOptions(project, { compiler, draft })
 
     // One after another on purpose: document-updater answers requests for
     // several docs of a project at once far more slowly (measured with
@@ -1178,28 +1266,42 @@ export class Overleaf {
       }
     }
 
-    const request = {
-      compile: {
-        options: {
-          compiler: usedCompiler,
-          timeout: this.config.compileTimeoutSeconds,
-          imageName: project.imageName || undefined,
-          draft: Boolean(draft),
-          syncType: 'full',
-          flags: ['-file-line-error'],
-        },
-        rootResourcePath,
-        resources,
-      },
+    const request = { compile: { options, rootResourcePath, resources } }
+    return { request, rootResourcePath, usedCompiler: options.compiler }
+  }
+
+  /** The options of a compile request: the project's compiler and TeX Live image. */
+  compileOptions(project, { compiler, draft = false } = {}) {
+    const usedCompiler = compiler || project.compiler || 'pdflatex'
+    if (!VALID_COMPILERS.includes(usedCompiler)) {
+      throw new OverleafError(`Unknown compiler: ${usedCompiler}`)
     }
-    return { request, rootResourcePath, usedCompiler }
+    return {
+      compiler: usedCompiler,
+      timeout: this.config.compileTimeoutSeconds,
+      imageName: project.imageName || undefined,
+      draft: Boolean(draft),
+      syncType: 'full',
+      flags: ['-file-line-error'],
+    }
   }
 
   async compile(project, options = {}) {
     const projectId = project._id.toString()
     const { request, rootResourcePath, usedCompiler } = await this.buildCompileRequest(project, options)
+    const result = await this.sendCompile(projectId, request)
+    return { ...result, compiler: usedCompiler, rootResourcePath }
+  }
 
-    const res = await this._clsiPost(projectId, `/project/${projectId}/compile`, request, {
+  /**
+   * Send a compile request to the CLSI: { status, error, outputFiles, logText }.
+   * With dir, the CLSI compiles in a folder of its own for the project
+   * (its "user" folder), so the output of the normal compile stays as it is.
+   */
+  async sendCompile(projectId, request, { dir } = {}) {
+    if (dir !== undefined && !/^[0-9a-f]{24}$/.test(dir)) throw new Error(`Invalid compile folder: ${dir}`)
+    const path = dir ? `/project/${projectId}/user/${dir}/compile` : `/project/${projectId}/compile`
+    const res = await this._clsiPost(dir ? `${projectId}-${dir}` : projectId, path, request, {
       what: 'Compiling',
       timeoutMs: (this.config.compileTimeoutSeconds + 60) * 1000,
     })
@@ -1218,8 +1320,6 @@ export class Overleaf {
     return {
       status: compile.status,
       error: compile.error || null,
-      compiler: usedCompiler,
-      rootResourcePath,
       outputFiles,
       logText,
     }
@@ -1319,6 +1419,32 @@ export class Overleaf {
       return { type: 'binary', buffer }
     }
     return null
+  }
+
+  /**
+   * All files of the project as they were at a version:
+   * [{ path, content }] for text kept inline, [{ path, hash }] otherwise
+   * (binary files and large text, read with getHistoryBlob).
+   */
+  async getSnapshot(project, version) {
+    const projectId = project._id.toString()
+    const res = await fetch(this._historyUrl(projectId, `/version/${version}`))
+    if (res.status === 404) throw new OverleafError(`Version ${version} does not exist`)
+    await checkResponse(res, 'Reading the version')
+    const snapshot = await res.json()
+    return Object.entries(snapshot.files || {}).flatMap(([path, file]) => {
+      if (typeof file.data?.content === 'string') return [{ path, content: file.data.content }]
+      if (file.data?.hash) return [{ path, hash: file.data.hash }]
+      return []
+    })
+  }
+
+  /** A blob from the project history (a file at an earlier version), as a Buffer. */
+  async getHistoryBlob(project, hash, what = 'a file') {
+    const historyId = project.overleaf?.history?.id ?? project._id.toString()
+    const res = await fetch(`${this.config.projectHistoryUrl}/project/${historyId}/blob/${hash}`)
+    await checkResponse(res, `Reading ${what}`)
+    return Buffer.from(await res.arrayBuffer())
   }
 
   /** Paths that existed at a version. */

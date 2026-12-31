@@ -43,8 +43,12 @@ The pages follow the system's light or dark mode, with a button at the top.
 | "Is my bibliography complete?" | Finds citations without an entry, unused and duplicate entries, and fills in missing fields from the DOI. |
 | "Add the papers from my Zotero collection." | Each person connects their own Zotero. The server only reads from it. |
 | "What from my Zotero is still missing in this paper and would fit?" | Compares the project's bibliography with the whole library or one collection, also with thousands of works. |
+| "Is my paper ready for CHI?" | Checks length, template, anonymity, open to-dos, references and alt texts against the conference's rules in one pass. |
+| "Review my paper like a CSCW reviewer." | Conference profiles tell the assistant how the venue reviews and how papers there are usually written. |
 | "What changed since Monday? Put chapter 2 back." | Reads the version history, compares versions and restores single files. That can be undone too. |
+| "Make a PDF for the reviewers with everything changed since the submitted version." | latexdiff marks added text in blue and deleted text struck out in red, across all `\input` files. |
 | "Start my thesis from the template." | Admins offer projects as templates; everybody can start from them. |
+| "Send David the paper as a Word file. Here is his version back, carry over his changes as suggestions." | Exports the project as `.docx` and reads the returned file with Word's tracked changes and comments (needs [pandoc](#word-files)). |
 | "Only read, don't change anything." | Keys can be read-only, limited to some projects, or expire. You see what your assistants did. |
 
 Checks, Zotero and templates also work in the browser without any AI, see
@@ -52,7 +56,7 @@ Checks, Zotero and templates also work in the browser without any AI, see
 
 ## Tools
 
-37 tools in five groups. A key only reaches projects its user can access;
+40 tools in six groups. A key only reaches projects its user can access;
 projects the user may only read stay read-only. Keys can be limited further,
 see [Personal keys](#personal-keys).
 
@@ -95,6 +99,8 @@ see [Personal keys](#personal-keys).
 | `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
 | `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
 | `word_count` | Count words like Overleaf's word count (texcount), including unsaved changes |
+| `check_submission` | Check before submitting, optionally against a conference profile: length, abstract, template and class options, anonymity, open items (`\todo`, placeholders, `??`), references and alt texts |
+| `venue_profile` | Conference profiles (CHI, CSCW, ICRS): dates, rules, review process and criteria, and how papers there are usually written, with sources |
 | `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
 
 **Bibliography and Zotero**
@@ -108,6 +114,14 @@ see [Personal keys](#personal-keys).
 | `compare_with_zotero` | Compare a project's `.bib` files with Zotero (library or collection): what is already there, what is missing, what is not in Zotero |
 | `import_from_zotero` | Add works or a whole collection from Zotero to the `.bib` file |
 
+**Word files** (need [pandoc](#word-files))
+
+| Tool | Purpose |
+| --- | --- |
+| `export_docx` | The project as a Word file for co-authors without LaTeX: a download link, plus the LaTeX that could not be carried over |
+| `read_docx` | A `.docx` in the project as text, with Word's tracked changes and comments marked, to carry a co-author's edits over |
+| `import_docx` | Turn a `.docx` into LaTeX: `.tex`, images and, for Zotero or Mendeley citations, a `.bib` |
+
 **History and chat**
 
 | Tool | Purpose |
@@ -115,10 +129,15 @@ see [Personal keys](#personal-keys).
 | `list_history` | Version history: who changed which files when, named versions |
 | `read_file_version` | Read a file as it was at a version |
 | `diff_file` | Compare two versions of a file (unified diff) |
+| `create_diff_pdf` | PDF with the changes between two versions marked (latexdiff), e.g. for reviewers; versions by number or label |
 | `restore_file` | Restore a file to an earlier version (as a new change, so it can be undone) |
 | `label_version` | Name a version, e.g. before larger changes |
 | `read_chat` | Read the project chat, e.g. requests or notes from co-authors |
 | `post_chat_message` | Write to the project chat, e.g. suggestions instead of direct changes; shows up live in open editors |
+| `list_comments` | Comments of the review panel with file, line, commented text and replies |
+| `add_comment` | Attach a comment to a passage without changing the text |
+| `reply_to_comment`, `resolve_comment` | Answer a comment; mark it as resolved or open it again |
+| `start_review` | Review mode: read the paper as a reviewer, optionally for a venue (its criteria and how its papers are written), and leave comments instead of changing the text |
 
 </details>
 
@@ -538,6 +557,16 @@ Anyone who knows that URL has the key's access; treat it like a password.
   30 days), so `get_compile_log`, `view_pdf` and download links still work
   after a restart. The PDF itself stays with the compile service; if that has
   cleaned it up, `view_pdf` and the download link compile again.
+- **PDF with changes:** `create_diff_pdf` runs latexdiff in the MCP container
+  (the image brings Perl and latexdiff 1.3.4) on the two versions and has the
+  compile service turn the result into a PDF, in a work folder of its own, so
+  neither the editor's PDF nor the one from `compile` changes. Changes inside
+  `\input` and `\include` files are marked; the bibliography is built from
+  the current `.bib` files and not marked. If the marked-up document does not
+  compile, it is made a second time with changed formulas marked as a whole
+  and figures unmarked (and in colours only if TeX Live has no `ulem`, as in
+  the standard Overleaf image). The download link works while the compile service
+  keeps the PDF; `save_as` puts a copy into the project.
 - **Track changes** are part of Server Pro; the Community Edition editor hides
   them. Where they have been added (for example with the `track-changes` module
   of [overleaf-cep](https://github.com/yu-i-i/overleaf-cep)), set
@@ -549,9 +578,34 @@ Anyone who knows that URL has the key's access; treat it like a password.
   would go beyond that is refused with that reason. Copying a project (also
   with `copy_project`) takes over the text as if all suggestions were
   accepted, without marks or comments.
-- **Comments** on the text are not offered. Instead there is the project chat,
-  where an assistant can leave notes with file and line instead of changing
-  things.
+- **Comments** of the review panel need the same: with `TRACK_CHANGES=true`
+  the comment tools read, add, answer and resolve them, under the account the
+  server works for, and open editors show them right away. Without it they can
+  be read but not written; the project chat is there instead. Who may comment
+  or resolve follows Overleaf: reviewers resolve only comments they started.
+- **Word files** <a id="word-files"></a>: `export_docx`, `read_docx` and
+  `import_docx` convert with [pandoc](https://pandoc.org), which runs as its
+  own small container (`pandoc/minimal`, amd64 and arm64, about 180 MB), so the
+  image of this server stays as it is for everybody who does not need Word.
+  Uncomment the `pandoc` service in `config/docker-compose.override.yml` (see
+  [`deploy/docker-compose.override.yml`](deploy/docker-compose.override.yml)),
+  set `PANDOC_URL=http://pandoc:3030` and run `bin/up -d`. pandoc's server
+  mode reads no files and opens no connections; the server sends it what a
+  conversion needs. The export keeps text, headings, lists, tables, footnotes,
+  equations (as Word equations), figures (PDF figures as pictures of their
+  first page), cross-references and citations (formatted from the `.bib`, by
+  default in Chicago author-date, or with a `.csl` from the project); the layout
+  of the document class does not come along, and an abstract given before
+  `\begin{document}` (acmart) is moved into the text. A journal's Word template can
+  give the styles (`reference_doc`). Equation numbers are not carried over.
+  Word's tracked changes and comments come back through `read_docx`; an
+  assistant can then make each change a suggestion with `edit_file`.
+  Overleaf refuses `.docx` files on the interface this server writes through,
+  so a Word file sent with `create_upload_link` is kept by the server for 7
+  days (MongoDB collection `mcpWordFiles`) instead of in the project; one
+  uploaded in the editor is in the project. `import_docx` writes a complete
+  document with pandoc's preamble, which needs packages such as `xcolor`
+  that the small TeX Live of the standard Overleaf image lacks (`tlmgr install`).
 - **Moving files:** Overleaf has no internal interface for it, so `move_file`
   creates the file anew and then deletes the old one. The history shows a new
   file; the old file's history stays under its old name.
@@ -563,6 +617,19 @@ Anyone who knows that URL has the key's access; treat it like a password.
   papers can also be given as `arXiv:1706.03762` or an arxiv.org link.
 - **Upgrades:** the server uses internal interfaces of Overleaf. Check the
   status page after an upgrade and run the smoke test.
+
+## Conference profiles
+
+`check_submission` and `venue_profile` use one JSON file per conference in
+[`src/venues/`](src/venues/): format and class options, length, anonymity,
+accessibility, how papers are reviewed (`review`) and how they are usually
+written (`writing`, conventions rather than rules). Each profile names its
+sources and the date it was `checked`; fields that no official page confirms
+are listed under `unconfirmed`. Rules change every year: to add a
+conference or update one without waiting for a release, put a file with the
+same fields into a folder, mount it into the container and set `VENUES_DIR`
+to it. A file with the same `id` replaces the shipped profile. Corrections
+are welcome as pull requests.
 
 ## Configuration
 
@@ -592,7 +659,10 @@ All settings go into `config/overleaf-mcp.env`; see
 | `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
 | `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
+| `PANDOC_URL` | – | pandoc server for [Word files](#word-files), e.g. `http://pandoc:3030` |
+| `PANDOC_TIMEOUT` | `120` | Seconds a Word conversion may take |
 | `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
+| `VENUES_DIR` | – | Folder with more or newer [conference profiles](#conference-profiles) (JSON) |
 
 ## Development
 

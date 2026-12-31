@@ -1,5 +1,67 @@
 # Changelog
 
+## 1.9.0
+
+- New tool `check_submission`: checks a paper before submitting it, in one
+  pass and without compiling: word count and abstract length against the
+  limit, template and class options, anonymity (class option, visible author
+  names, names of project members in the text, first-person self-citations,
+  revealing links and e-mails, acknowledgments, PDF metadata), open items
+  (`\todo`, placeholders, `TODO`, `??`, missing figures of own image
+  commands), references (citations without entry, `\ref` without `\label`,
+  missing files, incomplete entries) and alt texts of figures. Lists what a
+  program cannot judge, so the assistant looks at it.
+- New tool `venue_profile` and conference profiles for CHI 2027, CSCW 2027 and
+  ICRS 2027 in `src/venues/`: dates, format, length, anonymity, accessibility,
+  how papers are reviewed and how they are usually written, each with sources,
+  the date they were checked and what no official page confirms.
+  `VENUES_DIR` adds or replaces profiles without a new release.
+- Comments of the review panel: `list_comments` shows them with file, line,
+  commented text and replies; `add_comment` attaches one to a passage without
+  changing the text; `reply_to_comment` answers one; `resolve_comment` marks
+  one as resolved or opens it again. Open editors show the changes right away.
+  Writing needs `TRACK_CHANGES=true`, as for tracked changes. Rights follow
+  Overleaf: reviewers may comment, and resolve only comments they started.
+  A comment that Overleaf refuses to store is reported, and its message is
+  taken back. Tested with Overleaf Community Edition 6.4.2 and the
+  `track-changes` module.
+- Review mode: `start_review` hands the assistant the procedure of a
+  reviewer (read everything, one comment per problem on the shortest passage,
+  weighted major, minor or note, no change to the text, a report at the end),
+  the files of the project and, with `venue`, how that conference reviews
+  and how its papers are typically written. Conventions the profile marks as
+  unconfirmed are used to judge but not cited as rules. Without comment
+  rights the review goes to the conversation instead.
+- New tool `create_diff_pdf`: a PDF that marks what changed between two
+  versions of a project, for reviewers and co-authors (latexdiff: added text
+  blue and underlined, deleted text red and struck out; styles `color` and
+  `changebar` too). Versions are numbers from `list_history` or label names,
+  the newer one is the current content by default. Changes in `\input` and
+  `\include` files are marked, deleted figures still appear. The result is
+  compiled like the project in a work folder of its own, so the normal PDF
+  stays as it is. If it does not compile, it is made again with safer markup
+  (in colours only where TeX Live lacks `ulem`, as in the standard image).
+  Comes with a download link (`/mcp/download/…/changes.pdf`), and `save_as`
+  stores the PDF in the project. Counts as a compile for `COMPILE_LIMIT`.
+- The image now contains Perl and latexdiff 1.3.4 (about 47 MB more).
+- Word files for co-authors without LaTeX, through pandoc in a container of
+  its own (`pandoc/minimal`, optional; the image of this server stays the
+  same size). Set `PANDOC_URL` and uncomment the `pandoc` service in the
+  override.
+  - `export_docx`: the project as `.docx`, with equations as Word equations,
+    PDF figures as pictures, cross-references and citations formatted from the
+    `.bib` (optionally with a `.csl` style and a Word template for the
+    styles). Returns a download link and the LaTeX that was skipped.
+  - `read_docx`: a `.docx` in the project as Markdown with Word's tracked
+    changes and comments marked, so an assistant can carry a co-author's
+    edits over as suggestions.
+  - `import_docx`: a `.docx` as LaTeX, with its images and, for Zotero or
+    Mendeley citations, a `.bib`.
+  - Overleaf refuses `.docx` files through its interface, so
+    `create_upload_link` keeps a Word file in MongoDB for these tools for 7
+    days instead of putting it into the project.
+  - The status page shows whether pandoc answers.
+
 ## 1.8.1
 
 - A tracked change that Overleaf refuses to store (more than 2000 tracked

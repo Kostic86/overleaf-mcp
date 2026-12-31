@@ -136,5 +136,11 @@ export function loadConfig() {
     // The editor has track changes (Server Pro, or the track-changes module
     // added to the Community Edition). Overleaf gives no way to find out.
     trackChanges: process.env.TRACK_CHANGES === 'true',
+    // latexdiff for create_diff_pdf; the image installs it
+    latexdiffCommand: process.env.LATEXDIFF || 'latexdiff',
+    // pandoc for Word import and export: a container running
+    // `pandoc server`, e.g. http://pandoc:3030. Off when empty.
+    pandocUrl: process.env.PANDOC_URL ? trimSlash(process.env.PANDOC_URL) : null,
+    pandocTimeoutSeconds: Number(process.env.PANDOC_TIMEOUT || 120),
   }
 }

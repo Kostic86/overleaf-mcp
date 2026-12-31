@@ -5,6 +5,11 @@ LABEL org.opencontainers.image.title="overleaf-mcp" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV NODE_ENV=production
 WORKDIR /app
+# latexdiff for create_diff_pdf (Perl script; the PDF is compiled by Overleaf)
+COPY scripts/install-latexdiff.sh /tmp/
+RUN apk add --no-cache perl \
+ && sh /tmp/install-latexdiff.sh /usr/local/bin/latexdiff \
+ && rm /tmp/install-latexdiff.sh
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src

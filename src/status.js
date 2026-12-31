@@ -15,7 +15,7 @@ const STATUS_COLLECTION = 'mcpStatus'
 /** Overleaf's services and their /status URLs. */
 export function serviceList(config) {
   const internal = port => `http://127.0.0.1:${port}`
-  return [
+  const list = [
     { key: 'web', name: 'Web', url: config.webUrl },
     { key: 'real-time', name: N('Echtzeit (Editor)'), url: internal(3026) },
     { key: 'document-updater', name: 'Document Updater', url: config.docUpdaterUrl },
@@ -27,6 +27,9 @@ export function serviceList(config) {
     { key: 'history-v1', name: N('Verlaufsspeicher'), url: internal(3100) },
     { key: 'notifications', name: N('Benachrichtigungen'), url: internal(3042) },
   ]
+  // Word import and export, when set up
+  if (config.pandocUrl) list.push({ key: 'pandoc', name: N('Word-Umwandlung (pandoc)'), url: config.pandocUrl, path: '/version' })
+  return list
 }
 
 async function timed(fn) {
@@ -106,7 +109,7 @@ export class StatusService {
     return Promise.all(
       serviceList(this.config).map(async service => ({
         ...service,
-        ...(await timed(() => expectStatus(`${service.url}/status`))),
+        ...(await timed(() => expectStatus(`${service.url}${service.path || '/status'}`))),
       }))
     )
   }

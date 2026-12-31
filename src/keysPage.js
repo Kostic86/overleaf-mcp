@@ -130,6 +130,11 @@ const TOOL_LABELS = {
   view_pdf: N('PDF angesehen'),
   read_chat: N('Chat gelesen'),
   post_chat_message: N('Chat-Nachricht geschrieben'),
+  list_comments: N('Kommentare gelesen'),
+  add_comment: N('Kommentar angehängt'),
+  reply_to_comment: N('Kommentar beantwortet'),
+  resolve_comment: N('Kommentar erledigt'),
+  start_review: N('Begutachtung begonnen'),
   get_compile_log: N('Kompilier-Log gelesen'),
   get_download_link: N('Download-Link erzeugt'),
   list_history: N('Verlauf angesehen'),
@@ -148,8 +153,13 @@ const TOOL_LABELS = {
   search_zotero: N('Zotero durchsucht'),
   compare_with_zotero: N('Mit Zotero abgeglichen'),
   lint_latex: N('LaTeX geprüft'),
+  check_submission: N('Vor der Einreichung geprüft'),
+  venue_profile: N('Konferenz-Profil gelesen'),
   list_templates: N('Vorlagen aufgelistet'),
   import_from_zotero: N('Aus Zotero übernommen'),
+  export_docx: N('Als Word-Datei exportiert'),
+  import_docx: N('Word-Datei übernommen'),
+  read_docx: N('Word-Datei gelesen'),
 }
 
 export function toolLabel(tool) {
@@ -161,7 +171,7 @@ export function argsText(args = {}) {
   const parts = []
   if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
   else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || t('jetzt')}`)
-  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query', 'template', 'library', 'collection']) {
+  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query', 'template', 'library', 'collection', 'venue']) {
     if (args[key]) parts.push(args[key])
   }
   if (args.version && !args.from_version) parts.push(`v${args.version}`)

@@ -1,0 +1,210 @@
+{
+  "id": "icrs-2027",
+  "name": "ICRS 2027 – International Conference on Resilient Systems",
+  "series": "ICRS",
+  "year": 2027,
+  "track": "Paper (short paper, thematic tracks)",
+  "checked": "2026-12-31",
+  "sources": [
+    {
+      "url": "https://resilience-conference.org/cfp/",
+      "about": "Call for papers: 800-1,000 words, content, tracks, AI statement, dates"
+    },
+    {
+      "url": "https://resilience-conference.org/submission-format/",
+      "about": "LaTeX and Word template (eusset class, ICRS_template.tex)"
+    },
+    {
+      "url": "https://peasec.de/2026/icrs-cfp/",
+      "about": "Track descriptions"
+    }
+  ],
+  "unconfirmed": [
+    "anonymity.required",
+    "review.criteria",
+    "writing.structure"
+  ],
+  "dates": [
+    {
+      "what": "Submission",
+      "date": "2027-02-01",
+      "timezone": null
+    },
+    {
+      "what": "Reviewing",
+      "date": "2027-03",
+      "timezone": null
+    },
+    {
+      "what": "Notification",
+      "date": "2027-04-01",
+      "timezone": null
+    },
+    {
+      "what": "Registration",
+      "date": "2027-04-01/2027-09-01",
+      "timezone": null
+    },
+    {
+      "what": "Conference, Schader-Forum Darmstadt",
+      "date": "2027-09-22/2027-09-24",
+      "timezone": null
+    }
+  ],
+  "format": {
+    "documentclass": "eusset",
+    "options": [
+      "noneusset",
+      "anonymous"
+    ],
+    "columns": 1,
+    "template": "ICRS_Conference_Submission.zip from the conference site (eusset.cls, ICRS_template.tex)",
+    "notes": [
+      "The template says: \\documentclass[noneusset, anonymous]{eusset} for submission, [noneusset] for camera ready.",
+      "A4 only, one column, text block at most 150 x 247 mm.",
+      "Cite with \\citep or \\citet, not \\cite (the class warns).",
+      "Do not call \\maketitle; abstract, keywords and teaser figure go before \\begin{document}.",
+      "References: author-year Chicago (Springer variant), full titles and first names, DOI where available."
+    ]
+  },
+  "length": {
+    "unit": "words",
+    "min": 800,
+    "max": 1000,
+    "recommended": null,
+    "hardMax": null,
+    "abstractMax": 200,
+    "excludes": [],
+    "notes": [
+      "About 2-3 pages in the template.",
+      "The call does not say what counts; the check counts the text as Overleaf's word count does (texcount, without the bibliography)."
+    ]
+  },
+  "anonymity": {
+    "required": true,
+    "mode": "double-blind",
+    "classOptions": [
+      "anonymous"
+    ],
+    "rules": [
+      "The anonymous option removes author names from the first page and the PDF metadata; the body text must be anonymised by the authors.",
+      "The class offers \\anon[replacement]{text} and the anonsuppress environment for passages that reveal the authors.",
+      "The acks environment is NOT hidden in anonymous mode; remove or wrap identifying acknowledgments."
+    ]
+  },
+  "accessibility": {
+    "altText": "required",
+    "notes": [
+      "Every \\includegraphics needs alt={...}; the class reports a missing alt text.",
+      "Do not rely on colour alone; test diagrams in black and white."
+    ]
+  },
+  "review": {
+    "process": "Submissions name a preferred and an alternative of eight tracks: (1) Infrastructure, (2) Energy, (3) Disaster, (4) Climate, (5) Urban, (6) Governance, (7) Digital, (8) Methods. Reviewing in March 2027, notification on 1 April 2027; accepted contributions appear in the proceedings.",
+    "criteria": [
+      {
+        "name": "Motivation",
+        "question": "Is the problem and its relevance for resilience clear?"
+      },
+      {
+        "name": "Research questions",
+        "question": "Are the questions stated and answerable in this scope?"
+      },
+      {
+        "name": "Related work",
+        "question": "Is the work placed in resilience research?"
+      },
+      {
+        "name": "Methods",
+        "question": "Is the method described enough to judge the results?"
+      },
+      {
+        "name": "Results",
+        "question": "Are there (preliminary) results that answer the questions?"
+      },
+      {
+        "name": "Fit to track",
+        "question": "Does the paper fit the chosen thematic track?"
+      },
+      {
+        "name": "AI statement",
+        "question": "Do one or two sentences say whether and how AI tools were used in the research or the writing?"
+      }
+    ],
+    "deskReject": [],
+    "notes": [
+      "The criteria follow what the call asks a submission to cover; the call publishes no review form.",
+      "ICRS welcomes theoretical, empirical, methodological and practice-oriented contributions from all disciplines, especially ones that connect research with real-world decisions."
+    ]
+  },
+  "writing": {
+    "basis": "From the call and the template; shares are estimates, not rules.",
+    "structure": [
+      {
+        "part": "Motivation",
+        "share": "15-20%",
+        "purpose": "Problem and why resilience matters here; resilience of what, to what, for whom"
+      },
+      {
+        "part": "Research questions",
+        "share": "short",
+        "purpose": "One to three questions"
+      },
+      {
+        "part": "Related work",
+        "share": "15-20%",
+        "purpose": "A few key works from resilience research and the application field"
+      },
+      {
+        "part": "Methods / Data",
+        "share": "20-25%",
+        "purpose": "Data, method and limits, briefly"
+      },
+      {
+        "part": "Results",
+        "share": "25-35%",
+        "purpose": "Main (preliminary) findings with numbers"
+      },
+      {
+        "part": "Outlook / Conclusion",
+        "share": "10%",
+        "purpose": "What follows, for research or practice"
+      }
+    ],
+    "contributionTypes": [
+      "theoretical",
+      "empirical",
+      "methodological",
+      "practice-oriented"
+    ],
+    "style": [
+      "Cover motivation, research questions, related work, methods and results, as the call asks.",
+      "Interdisciplinary audience (engineering, social science, computer science, governance): define terms, avoid jargon.",
+      "Include one or two sentences on the use of AI tools.",
+      "State preferred presentation format (oral, poster, demonstration or interactive pitch) and tracks in the submission system.",
+      "In 800-1,000 words every sentence must carry content; one table or figure at most."
+    ],
+    "pitfalls": [
+      "Too much background for the length",
+      "No results, only plans"
+    ],
+    "sources": [
+      {
+        "url": "https://resilience-conference.org/cfp/",
+        "about": "Required parts, AI statement, tracks"
+      }
+    ]
+  },
+  "checks": {
+    "aiStatement": true,
+    "avoidCommands": [
+      {
+        "command": "cite",
+        "instead": "\\citep or \\citet"
+      }
+    ]
+  },
+  "notes": [
+    "4TU lists 1 March 2027 as deadline; the conference site says 1 February 2027."
+  ]
+}
