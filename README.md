@@ -547,7 +547,8 @@ Anyone who knows that URL has the key's access; treat it like a password.
   `\input` and `\include` files are marked; the bibliography is built from
   the current `.bib` files and not marked. If the marked-up document does not
   compile, it is made a second time with changed formulas marked as a whole
-  and figures unmarked. The download link works while the compile service
+  and figures unmarked (and in colours only if TeX Live has no `ulem`, as in
+  the standard Overleaf image). The download link works while the compile service
   keeps the PDF; `save_as` puts a copy into the project.
 - **Track changes** are part of Server Pro; the Community Edition editor hides
   them. Where they have been added (for example with the `track-changes` module

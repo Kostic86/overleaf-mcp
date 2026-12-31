@@ -50,7 +50,7 @@ test('changes are counted and only useful warnings passed on', () => {
     'WARNING: Could not find included file /tmp/latexdiff-x/new/chapters/gone.tex. I will continue but not expand |\\input{chapters/gone}|',
   ].join('\n')
   assert.deepEqual(latexdiffWarnings(stderr, '/tmp/latexdiff-x'), [
-    'WARNING: Could not find included file new/chapters/gone.tex. I will continue but not expand |\\input{chapters/gone}|',
+    'WARNING: Could not find included file chapters/gone.tex (newer version). I will continue but not expand |\\input{chapters/gone}|',
   ])
 })
 
@@ -89,7 +89,7 @@ test('a main file missing on one side is reported', async () => {
   )
 })
 
-function fakeOverleaf({ pdfOnAttempt = 1, projectLabels = labels } = {}) {
+function fakeOverleaf({ pdfOnAttempt = 1, projectLabels = labels, failLog = '! Undefined control sequence.\nl.5 \\DIFadd' } = {}) {
   const calls = { compiles: [], puts: [] }
   const snapshots = {
     12: [
@@ -100,7 +100,7 @@ function fakeOverleaf({ pdfOnAttempt = 1, projectLabels = labels } = {}) {
     ],
     20: [
       { path: 'main.tex', content: MAIN_NEW },
-      { path: 'sections/intro.tex', content: INTRO_NEW },
+      { path: 'sections/intro.tex', hash: 'intronew' },
       { path: 'logo.png', hash: 'logo-new' },
     ],
   }
@@ -117,10 +117,7 @@ function fakeOverleaf({ pdfOnAttempt = 1, projectLabels = labels } = {}) {
       if (!snapshots[version]) throw new Error(`no version ${version}`)
       return snapshots[version]
     },
-    getHistoryBlob: async (project, hash) => {
-      assert.equal(hash, 'introhash')
-      return Buffer.from(INTRO_OLD)
-    },
+    getHistoryBlob: async (project, hash) => Buffer.from({ introhash: INTRO_OLD, intronew: INTRO_NEW }[hash]),
     blobUrl: async (project, hash) => `http://filestore/${hash}`,
     rootDocPath: () => 'main.tex',
     compileOptions: () => ({ compiler: 'pdflatex', timeout: 60, draft: false, syncType: 'full', flags: [] }),
@@ -145,7 +142,7 @@ function fakeOverleaf({ pdfOnAttempt = 1, projectLabels = labels } = {}) {
       return {
         status: ok ? 'success' : 'failure',
         error: null,
-        logText: ok ? '' : '! Undefined control sequence.\nl.5 \\DIFadd',
+        logText: ok ? '' : failLog,
         outputFiles: ok ? [{ path: 'output.pdf', urlPath: '/project/x/user/y/build/1/output/output.pdf' }] : [],
       }
     },
@@ -190,6 +187,8 @@ test('two versions by number: resources, folder, stored result and saving in the
   assert.equal(request.compile.resources.find(r => r.path === 'logo.png').url, 'http://filestore/logo-new')
   const diff = request.compile.resources.at(-1).content
   assert.match(diff, /\\DIFadd\{there, ?\}/)
+  assert.match(diff, /\\DIFadd\{a lot more now\}/, 'unchanged files of a version come as blobs')
+  assert.deepEqual(result.latexdiffWarnings, undefined)
   assert.match(diff, /\\RequirePackage\{color\}/)
 
   assert.equal((await compiles.get(diffStoreKey('bbbbbbbbbbbbbbbbbbbbbbbb'))).pdfUrlPath, '/project/x/user/y/build/1/output/output.pdf')
@@ -225,4 +224,13 @@ test('wrong inputs are refused before anything is compiled', async () => {
   await assert.rejects(call('create_diff_pdf', { project: 'Paper', from: 'Final' }), /No version is labelled/)
   await assert.rejects(call('create_diff_pdf', { project: 'Paper', from: 12, to: 20, root_file: 'other.tex' }), /other\.tex did not exist at v12/)
   assert.equal(overleaf.calls.compiles.length, 0)
+})
+
+test('without ulem in the TeX Live, the second attempt uses colours', needsLatexdiff, async () => {
+  const overleaf = fakeOverleaf({ pdfOnAttempt: 2, failLog: "! LaTeX Error: File `ulem.sty' not found." })
+  const call = collectTools(server => registerDiffPdfTools(server, overleaf, config, new CompileStore()))
+  const result = await call('create_diff_pdf', { project: 'Paper', from: 12 })
+  assert.equal(result.style, 'color')
+  assert.match(result.note, /no ulem package/)
+  assert.doesNotMatch(overleaf.calls.compiles[1].request.compile.resources.at(-1).content, /ulem/)
 })

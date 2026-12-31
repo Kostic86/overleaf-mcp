@@ -611,7 +611,8 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   Literaturverzeichnis entsteht aus den aktuellen `.bib`-Dateien und ist nicht
   markiert. Lässt sich das markierte Dokument nicht kompilieren, entsteht es
   ein zweites Mal mit geänderten Formeln als Ganzes markiert und Abbildungen
-  ohne Markierung. Der Download-Link geht, solange der Compile-Dienst die PDF
+  ohne Markierung (und nur farbig, wenn TeX Live kein `ulem` hat wie das
+  Standard-Image von Overleaf). Der Download-Link geht, solange der Compile-Dienst die PDF
   hat; mit `save_as` landet eine Kopie im Projekt.
 - **Hauptdokument:** `set_main_document` ändert den Eintrag in MongoDB so
   wie Overleaf selbst. Wer das Projekt offen hat, sieht es nach dem Neuladen.

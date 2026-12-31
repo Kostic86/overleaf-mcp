@@ -18,6 +18,10 @@ const TEXT_FILE = /\.(tex|ltx|latex)$/i
 const versionArg = z
   .union([z.number().int().min(0), z.string().min(1)])
 
+function needsUlem(style) {
+  return style === 'underline'
+}
+
 export function diffStoreKey(projectId) {
   return `${projectId}:diff`
 }
@@ -127,6 +131,7 @@ export function registerDiffPdfTools(server, overleaf, config, compiles) {
 
       const oldEntries = await overleaf.getSnapshot(project, older.version)
       let newResources
+      let newEntries
       let mainPath
       let options
       if (!newer) {
@@ -137,7 +142,8 @@ export function registerDiffPdfTools(server, overleaf, config, compiles) {
       } else {
         mainPath = root_file ? normalisePath(root_file) : overleaf.rootDocPath(project)
         if (!mainPath) throw new OverleafError('No main file: set the main document in Overleaf or pass root_file')
-        newResources = await snapshotResources(overleaf, project, await overleaf.getSnapshot(project, newer.version))
+        newEntries = await overleaf.getSnapshot(project, newer.version)
+        newResources = await snapshotResources(overleaf, project, newEntries)
         options = overleaf.compileOptions(project, { compiler })
       }
       if (!oldEntries.some(e => e.path === mainPath)) {
@@ -148,12 +154,13 @@ export function registerDiffPdfTools(server, overleaf, config, compiles) {
       }
 
       const oldFiles = await texFiles(overleaf, project, oldEntries)
-      const newFiles = await texFiles(overleaf, project, newResources.filter(r => typeof r.content === 'string'))
+      // A version's unchanged files come as blobs, not as text
+      const newFiles = await texFiles(overleaf, project, newEntries || newResources.filter(r => typeof r.content === 'string'))
 
-      const attempt = async safer => {
+      const attempt = async (safer, usedStyle = style) => {
         let diff
         try {
-          diff = await runLatexdiff({ command: config.latexdiffCommand, oldFiles, newFiles, mainPath, style, safer })
+          diff = await runLatexdiff({ command: config.latexdiffCommand, oldFiles, newFiles, mainPath, style: usedStyle, safer })
         } catch (err) {
           if (err instanceof LatexdiffError) throw new OverleafError(err.message)
           throw err
@@ -165,10 +172,14 @@ export function registerDiffPdfTools(server, overleaf, config, compiles) {
       }
       let run = await attempt(false)
       let saferRetry = false
+      let usedStyle = style
       if (!run.pdf) {
         // Mostly changed formulas or figures that latexdiff marks in a way
-        // LaTeX does not accept; marked as a whole they compile
-        run = await attempt(true)
+        // LaTeX does not accept; marked as a whole they compile. Without the
+        // ulem package (the small TeX Live of the standard Overleaf image)
+        // underlining cannot work, colours do
+        if (needsUlem(usedStyle) && /File `ulem\.sty' not found/.test(run.result.logText)) usedStyle = 'color'
+        run = await attempt(true, usedStyle)
         saferRetry = true
       }
       const { diff, result, pdf } = run
@@ -187,19 +198,20 @@ export function registerDiffPdfTools(server, overleaf, config, compiles) {
         from: older.description,
         to: newer ? newer.description : 'current content',
         mainFile: mainPath,
-        style,
+        style: usedStyle,
         changes: { added: changes.added, deleted: changes.deleted },
         status: result.status,
       }
       if (!changes.added && !changes.deleted) output.note = 'latexdiff found no changes in the text between these versions'
       if (saferRetry && pdf) {
         output.note =
-          'The first attempt did not compile; this PDF marks changed formulas as a whole and figures not at all'
+          'The first attempt did not compile; this PDF marks changed formulas as a whole and figures not at all' +
+          (usedStyle !== style ? ', in colours only, as the TeX Live of this Overleaf has no ulem package for underlining' : '')
       }
       if (!pdf) {
         output.error = result.error || 'The marked-up document did not compile'
         output.errors = summary.errors
-        if (style === 'underline') output.hint = 'Try style "color", which needs fewer packages'
+        if (usedStyle === 'underline') output.hint = 'Try style "color", which needs fewer packages'
         return text(output)
       }
       output.pdf = makeDownloadLink(config, projectId, 'diff', overleaf.userId) || 'available (set PUBLIC_URL for links)'

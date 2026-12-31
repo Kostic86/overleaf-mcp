@@ -103,7 +103,13 @@ function lastLines(text, n) {
 export function latexdiffWarnings(stderr, work = '') {
   const seen = new Set()
   for (const raw of String(stderr).split('\n')) {
-    const line = (work ? raw.split(work + '/').join('') : raw).replace(/\b(old|new)\/\.latexdiff-main\.tex\b/g, 'main document').trim()
+    const line = (work ? raw.split(work + '/').join('') : raw)
+      .replace(/\b(old|new)\/\.latexdiff-main\.tex\b/g, 'main document')
+      .replace(/(^|[\s|])(old|new)\/(\S+)/g, (_, before, side, path) => {
+        const dot = path.endsWith('.') ? '.' : ''
+        return `${before}${dot ? path.slice(0, -1) : path} (${side === 'old' ? 'older' : 'newer'} version)${dot}`
+      })
+      .trim()
     if (!/^WARNING/i.test(line)) continue
     // Not having the listings package at hand only switches off a detail
     if (/listings package not detected/.test(line)) continue
