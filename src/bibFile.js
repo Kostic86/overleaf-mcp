@@ -25,8 +25,10 @@ export async function appendEntries(overleaf, project, bib, entries) {
   const start = bib.content.trimEnd()
   const content = (start ? `${start}\n\n` : '') + entries.join('\n\n') + '\n'
   const projectId = project._id.toString()
-  if (bib.doc) await overleaf.changeDocText(projectId, bib.entry.id, bib.doc, content)
-  else await overleaf.putContents(projectId, bib.path, Buffer.from(content, 'utf8'))
+  if (bib.doc) {
+    const trackChanges = overleaf.wantsTrackChanges(project)
+    await overleaf.changeDocText(projectId, bib.entry.id, bib.doc, content, null, { trackChanges })
+  } else await overleaf.putContents(projectId, bib.path, Buffer.from(content, 'utf8'))
 }
 
 export function citeHint(bib, keys) {

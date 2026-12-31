@@ -67,7 +67,7 @@ see [Personal keys](#personal-keys).
 | `list_files` | Folders, documents and binary files of a project, plus the main document |
 | `read_file` | A document as text, optionally a line range with line numbers; images up to 1 MB as images |
 | `search_project` | Search all documents for text or a regular expression |
-| `edit_file` | Replace pieces of text; each must occur exactly once |
+| `edit_file` | Replace pieces of text; each must occur exactly once. Optionally as tracked changes |
 | `write_file` | Create or replace a text file; missing folders are created |
 | `upload_file` | Upload a binary file (image, PDF figure …) as Base64 |
 | `create_upload_link` | A link, valid for 15 minutes, to which the client sends one binary file with `curl --upload-file` (no Base64 through the model) |
@@ -538,9 +538,16 @@ Anyone who knows that URL has the key's access; treat it like a password.
   30 days), so `get_compile_log`, `view_pdf` and download links still work
   after a restart. The PDF itself stays with the compile service; if that has
   cleaned it up, `view_pdf` and the download link compile again.
-- **Comments and track changes** are part of Server Pro; the Community
-  Edition editor hides them. Instead the server offers the project chat, where
-  an assistant can leave notes with file and line instead of changing things.
+- **Track changes** are part of Server Pro; the Community Edition editor hides
+  them. Where they have been added (for example with the `track-changes` module
+  of [overleaf-cep](https://github.com/yu-i-i/overleaf-cep)), set
+  `TRACK_CHANGES=true`. Then `edit_file` and `write_file` take `track_changes: true` and record their change as a
+  suggestion to accept or reject in the review panel. Without the option all
+  tools that change text follow the mode the account has set for the project
+  (Editing or Reviewing). If a change cannot be tracked, nothing is changed.
+- **Comments** on the text are not offered. Instead there is the project chat,
+  where an assistant can leave notes with file and line instead of changing
+  things.
 - **Moving files:** Overleaf has no internal interface for it, so `move_file`
   creates the file anew and then deletes the old one. The history shows a new
   file; the old file's history stays under its old name.

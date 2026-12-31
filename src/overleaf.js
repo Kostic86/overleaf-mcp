@@ -756,6 +756,24 @@ export class Overleaf {
     return await res.json()
   }
 
+  /**
+   * Whether a change to this project is to be recorded as a tracked change:
+   * what the caller asks for, else the mode the user chose in the editor
+   * ("Reviewing"), as Overleaf itself does for changes from outside.
+   */
+  wantsTrackChanges(project, requested) {
+    const state = project.track_changes
+    const mode = state === true || state?.[this.userId.toString()] === true
+    if (this.config.trackChanges) return requested ?? mode
+    if (requested) {
+      throw new OverleafError(
+        'Track changes are not set up on this server (TRACK_CHANGES), so nobody might see or accept the change. ' +
+          'Nothing was changed. Leave track_changes out to edit directly.'
+      )
+    }
+    return false
+  }
+
   async getDocText(projectId, docId) {
     const doc = await this.getDoc(projectId, docId)
     return doc.lines.join('\n')
@@ -784,6 +802,18 @@ export class Overleaf {
     await checkResponse(res, 'Writing document')
   }
 
+  /** Give a document a completely new content; says whether that was tracked. */
+  async replaceDocText(project, docId, text, trackChangesRequested) {
+    const projectId = project._id.toString()
+    const trackChanges = this.wantsTrackChanges(project, trackChangesRequested)
+    if (trackChanges) {
+      await this.changeDocText(projectId, docId, await this.getDoc(projectId, docId), text, null, { trackChanges })
+    } else {
+      await this.setDocText(projectId, docId, text)
+    }
+    return trackChanges
+  }
+
   /**
    * Change a document from the content read with getDoc to newText.
    *
@@ -800,8 +830,11 @@ export class Overleaf {
    * knownOp, if given, is the operation the caller built itself (edit_file
    * knows where its replacements go); it is used when it does produce
    * newText, so the whole document need not be compared.
+   *
+   * With trackChanges the operation is marked as a tracked change of the
+   * user. There is no fallback then: rather no change than an unmarked one.
    */
-  async changeDocText(projectId, docId, doc, newText, knownOp = null) {
+  async changeDocText(projectId, docId, doc, newText, knownOp = null, { trackChanges = false } = {}) {
     this.assertKeyMayChange(projectId)
     const oldText = doc.lines.join('\n')
     if (oldText === newText) return 'unchanged'
@@ -813,7 +846,7 @@ export class Overleaf {
     if (canUseOt) {
       try {
         const op = knownOp && opGives(oldText, knownOp, newText) ? knownOp : textOp(oldText, newText)
-        await this.submitTextOp(projectId, docId, doc.version, op, docHash(newText))
+        await this.submitTextOp(projectId, docId, doc.version, op, docHash(newText), trackChanges)
         return 'ot'
       } catch (err) {
         if (!(err instanceof EditNotProcessedError)) throw err
@@ -825,6 +858,9 @@ export class Overleaf {
         }
       }
     }
+    if (trackChanges) {
+      throw new OverleafError('The change could not be recorded as a tracked change. Nothing was changed.')
+    }
     await this.setDocText(projectId, docId, newText)
     return 'set'
   }
@@ -834,7 +870,7 @@ export class Overleaf {
    * the editor (Overleaf 6.3: per-project queue, results on editor-events)
    * and wait until it is applied.
    */
-  async submitTextOp(projectId, docId, version, op, hash) {
+  async submitTextOp(projectId, docId, version, op, hash, trackChanges = false) {
     let redis
     try {
       redis = await this._redis()
@@ -847,7 +883,15 @@ export class Overleaf {
       op,
       v: version,
       hash,
-      meta: { source, user_id: this.userId.toString() },
+      meta: {
+        source,
+        user_id: this.userId.toString(),
+        // Seed for the ids of the tracked changes: 18 hex digits, time and
+        // chance. Not the start of an ObjectId, which repeats within a second.
+        ...(trackChanges && {
+          tc: Math.floor(Date.now() / 1000).toString(16).padStart(8, '0') + randomBytes(5).toString('hex'),
+        }),
+      },
     })
     const queueKey = `PendingProjectUpdates:{${projectId}}`
 

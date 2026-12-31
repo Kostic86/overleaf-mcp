@@ -207,3 +207,32 @@ test('an operation the caller built is sent as it is, a wrong one is replaced', 
   await second.view.changeDocText(projectId, docId, await second.view.getDoc(projectId, docId), 'one three', wrong)
   assert.equal(second.doc.text, 'one three')
 })
+
+test('a tracked change carries the seed for its ids, others do not', async () => {
+  const { view, redis } = fakeOverleaf({ text: 'one' })
+  await view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), 'two', null, { trackChanges: true })
+  await view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), 'three')
+  const metas = redis.pushed.filter(([key]) => key.startsWith('Pending')).map(([, raw]) => JSON.parse(raw).meta)
+  assert.match(metas[0].tc, /^[0-9a-f]{18}$/)
+  assert.equal('tc' in metas[1], false)
+})
+
+test('a tracked change that document-updater does not take is an error, not an unmarked change', async () => {
+  const { view, doc } = fakeOverleaf({ text: 'one', docUpdater: 'old' })
+  const read = await view.getDoc(projectId, docId)
+  await assert.rejects(
+    view.changeDocText(projectId, docId, read, 'two', null, { trackChanges: true }),
+    /could not be recorded as a tracked change/
+  )
+  assert.equal(doc.text, 'one')
+  assert.deepEqual(view.setCalls, [])
+})
+
+test('two tracked changes in the same second get different ids', async () => {
+  const { view, redis } = fakeOverleaf({ text: 'one' })
+  for (const next of ['two', 'three']) {
+    await view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), next, null, { trackChanges: true })
+  }
+  const [a, b] = redis.pushed.filter(([key]) => key.startsWith('Pending')).map(([, raw]) => JSON.parse(raw).meta.tc)
+  assert.notEqual(a, b, 'accepting one change would accept the other as well')
+})
