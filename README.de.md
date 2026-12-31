@@ -1,32 +1,71 @@
 # overleaf-mcp
 
-[English](README.md) · **Deutsch**
+[English](README.md) · **Deutsch** · [Website](https://ovrlf.rky.sh/?lang=de)
 
 > Inoffiziell: Dieses Projekt ist nicht mit Overleaf verbunden und wird nicht
 > von Overleaf unterstützt. „Overleaf“ ist eine Marke von Digital Science.
 
-Ein MCP-Server für **Overleaf Community Edition**, der als Zusatzcontainer
-neben einer Installation mit dem [Overleaf Toolkit](https://github.com/overleaf/toolkit)
-läuft. Damit können Claude und andere MCP-Clients Overleaf-Projekte lesen,
-bearbeiten und kompilieren. Jede Person mit einem Overleaf-Konto erstellt
-sich dafür unter `/mcp/keys` einen eigenen Schlüssel, der mit ihren Rechten
-arbeitet.
+**Lass Claude und ChatGPT in deinem eigenen Overleaf schreiben.** overleaf-mcp
+ist eine kostenlose Erweiterung für die **selbst gehostete Overleaf Community
+Edition**. Assistenten lesen, ändern und kompilieren deine LaTeX-Projekte,
+während du zusiehst. Admins bekommen die Seiten, die in der Community Edition
+fehlen. Es läuft als ein zusätzlicher Container neben einer Installation mit
+dem [Overleaf Toolkit](https://github.com/overleaf/toolkit); Overleaf selbst
+bleibt das offizielle, unveränderte Image.
 
-Änderungen an Dokumenten laufen über denselben Weg wie die Eingaben im
-Editor. Wer das Projekt gerade im Browser offen hat, sieht sie sofort, wie
-bei einer Person, die mitschreibt. Umgekehrt liest der Server immer den
-aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
+- **Für alle auf dem Server:** Jede Person mit einem Overleaf-Konto erstellt
+  sich unter `/mcp/keys` eigene Schlüssel, die mit ihren Rechten arbeiten,
+  auf Wunsch nur lesend, nur für bestimmte Projekte oder mit Ablaufdatum.
+  Sie sieht auch, was ihre Assistenten getan haben.
+- **Live bearbeiten:** Änderungen laufen über denselben Weg wie die Eingaben
+  im Editor. Wer das Projekt offen hat, sieht sie sofort. Der Server liest
+  immer den aktuellen Stand, auch ungespeicherte Eingaben aus offenen Editoren.
+- **Im Browser:** claude.ai und ChatGPT verbinden sich über eine Adresse,
+  niemand installiert etwas auf dem eigenen Rechner. Claude Code und andere
+  MCP-Clients gehen auch.
+- **Literatur und Zotero:** Zitate prüfen, BibTeX über die DOI holen und ein
+  Paper mit dem eigenen Zotero abgleichen.
+- **Für Admins:** Listen der Nutzer und Projekte, Aktionen für Nutzer
+  (Links zum Passwortsetzen, Admin-Rechte, Schlüssel sperren), ein Protokoll
+  aller MCP-Aufrufe, eine Statusseite mit Selbsttest, Benachrichtigungen und
+  tägliche Backups.
 
 Getestet mit Overleaf CE 6.3.4, 6.4.0 und 6.4.2 (Overleaf Toolkit). Die Webseiten gibt es
 auf Deutsch und Englisch: Jede Person sieht die Sprache ihres Browsers (bei
 anderen Sprachen Englisch). `UI_LANGUAGE=de` in `config/overleaf-mcp.env` legt
-Deutsch für alle fest, `UI_LANGUAGE=en` Englisch.
+Deutsch für alle fest, `UI_LANGUAGE=en` Englisch. Die MCP-Werkzeuge sind auf
+Englisch.
 
 Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 
 ![Seite für persönliche Schlüssel](docs/keys.de.png)
 
+## Worum du bitten kannst
+
+| Du sagst | Was passiert |
+| --- | --- |
+| „Kompiliere das und behebe die Fehler.“ | Fehler kommen mit Datei und Zeile zurück. Der Assistent kann sich auch die fertigen PDF-Seiten ansehen. |
+| „Ist mein Literaturverzeichnis vollständig?“ | Findet Zitate ohne Eintrag sowie ungenutzte und doppelte Einträge und ergänzt fehlende Felder über die DOI. |
+| „Übernimm die Paper aus meiner Zotero-Sammlung.“ | Jede Person verbindet ihr eigenes Zotero. Der Server liest dort nur. |
+| „Was aus meinem Zotero fehlt in diesem Paper noch und würde passen?“ | Gleicht die Literatur des Projekts mit der ganzen Bibliothek oder einer Sammlung ab, auch bei Tausenden Werken. |
+| „Was hat sich seit Montag geändert? Stell Kapitel 2 wieder her.“ | Liest den Versionsverlauf, vergleicht Fassungen und stellt einzelne Dateien wieder her. Auch das lässt sich rückgängig machen. |
+| „Leg meine Abschlussarbeit aus der Vorlage an.“ | Admins bieten Projekte als Vorlagen an, alle können damit anfangen. |
+| „Nur lesen, nichts ändern.“ | Schlüssel können nur lesen, nur für bestimmte Projekte gelten oder ablaufen. Du siehst, was deine Assistenten getan haben. |
+
+Prüfungen, Zotero und Vorlagen gehen auch im Browser ganz ohne KI, siehe
+[Werkzeuge im Browser](#werkzeuge-im-browser).
+
 ## Werkzeuge
+
+37 Werkzeuge in fünf Gruppen. Der Server arbeitet nur mit Projekten, auf die
+das Konto des Schlüssels Zugriff hat. Projekte, die es nur lesen darf, kann es
+auch über den Server nur lesen. Schlüssel lassen sich weiter einschränken,
+siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
+
+<details>
+<summary>Alle Werkzeuge zeigen</summary>
+
+**Dateien**
 
 | Werkzeug | Zweck |
 | --- | --- |
@@ -38,38 +77,56 @@ Hell oder dunkel richtet sich nach dem System und lässt sich oben umschalten.
 | `write_file` | Textdatei anlegen oder komplett ersetzen; fehlende Ordner werden angelegt |
 | `upload_file` | Binärdatei (Bild, PDF-Grafik …) als Base64 hochladen |
 | `create_upload_link` | 15 Minuten gültiger Link, an den der Client eine Binärdatei per `curl --upload-file` schickt (kein Base64 durch das Modell) |
+| `move_file` | Datei oder Ordner verschieben bzw. umbenennen |
 | `delete_file` | Datei oder Ordner löschen |
+
+**Projekte**
+
+| Werkzeug | Zweck |
+| --- | --- |
 | `create_project` | Neues Projekt anlegen, optional mit Inhalt für `main.tex` oder aus einer Vorlage |
 | `list_templates` | Vorlagen, die die Admins anbieten (siehe [Verwaltung](#verwaltung-für-admins)) |
+| `copy_project` | Projekt mit allen Dateien kopieren |
+| `rename_project` | Projekt umbenennen (nur Besitzer) |
+| `set_main_document` | Hauptdokument festlegen |
 | `trash_project` | Projekt in den eigenen Overleaf-Papierkorb verschieben (wiederherstellbar) |
 | `restore_project` | Projekt aus dem Papierkorb zurückholen |
-| `set_main_document` | Hauptdokument festlegen |
+
+**Kompilieren und prüfen**
+
+| Werkzeug | Zweck |
+| --- | --- |
 | `compile` | Kompilieren; liefert Status, Fehler mit Datei und Zeile, Warnungen, Overfull/Underfull-Boxen und einen PDF-Link |
 | `view_pdf` | Seiten der kompilierten PDF als Bild, um das Layout zu prüfen (höchstens 5 pro Aufruf) |
-| `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
-| `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
-| `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
-| `read_file_version` | Datei so lesen, wie sie bei einer Version war |
-| `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
-| `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
-| `label_version` | Version benennen, z. B. vor größeren Änderungen |
+| `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
+| `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
 | `word_count` | Wörter zählen wie Overleafs Wortzählung (texcount), mit ungespeicherten Änderungen |
-| `move_file` | Datei oder Ordner verschieben bzw. umbenennen |
-| `rename_project` | Projekt umbenennen (nur Besitzer) |
-| `copy_project` | Projekt mit allen Dateien kopieren |
+| `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
+
+**Literatur und Zotero**
+
+| Werkzeug | Zweck |
+| --- | --- |
 | `add_reference` | BibTeX-Einträge zu DOIs (auch arXiv) holen und in die `.bib`-Datei schreiben |
 | `check_bibliography` | Zitate ohne Eintrag, nie zitierte Einträge, Doppelte, fehlende Felder und Syntaxfehler, mit Datei und Zeile |
 | `complete_references` | Fehlende Felder in `.bib`-Einträgen über die DOI ergänzen; vorhandene Felder bleiben, wie sie sind |
 | `list_zotero_libraries`, `search_zotero` | In der Zotero-Bibliothek und den Gruppen der Person suchen (siehe [Zotero](#zotero)) |
 | `compare_with_zotero` | Die `.bib`-Dateien eines Projekts mit Zotero (Bibliothek oder Sammlung) abgleichen: was schon da ist, was fehlt, was nicht in Zotero steht |
 | `import_from_zotero` | Werke oder eine ganze Sammlung aus Zotero in die `.bib`-Datei übernehmen |
-| `lint_latex` | Häufige LaTeX-Fehler ohne Kompilieren finden: Verweise ins Leere, fehlende Dateien, offene Umgebungen, veraltete Befehle, Typografie |
-| `get_compile_log` | Rohes LaTeX-Log des letzten Laufs, optional gefiltert oder nur das Ende |
-| `get_download_link` | Eine Stunde gültiger Link auf das Projekt als ZIP oder auf die PDF |
 
-Der Server arbeitet nur mit Projekten, auf die das Konto des Schlüssels
-Zugriff hat. Projekte, die es nur lesen darf, kann es auch über den Server
-nur lesen.
+**Versionen und Chat**
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `list_history` | Versionsverlauf: wer hat wann welche Dateien geändert, benannte Versionen |
+| `read_file_version` | Datei so lesen, wie sie bei einer Version war |
+| `diff_file` | Zwei Versionen einer Datei vergleichen (Unified Diff) |
+| `restore_file` | Datei auf eine frühere Version zurücksetzen (als neue Änderung, also wieder rückgängig zu machen) |
+| `label_version` | Version benennen, z. B. vor größeren Änderungen |
+| `read_chat` | Projekt-Chat lesen, z. B. Bitten oder Notizen von Mitautoren |
+| `post_chat_message` | In den Projekt-Chat schreiben, z. B. Anmerkungen statt direkter Änderungen; erscheint sofort in offenen Editoren |
+
+</details>
 
 ## Wie es funktioniert
 
