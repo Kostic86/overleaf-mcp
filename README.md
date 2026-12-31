@@ -498,6 +498,10 @@ Anyone who knows that URL has the key's access; treat it like a password.
   suggestion to accept or reject in the review panel. Without the option all
   tools that change text follow the mode the account has set for the project
   (Editing or Reviewing). If a change cannot be tracked, nothing is changed.
+  Overleaf keeps at most 2000 tracked changes per document; a change that
+  would go beyond that is refused with that reason. Copying a project (also
+  with `copy_project`) takes over the text as if all suggestions were
+  accepted, without marks or comments.
 - **Comments** on the text are not offered. Instead there is the project chat,
   where an assistant can leave notes with file and line instead of changing
   things.

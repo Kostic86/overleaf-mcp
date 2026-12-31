@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.1
+
+- A tracked change that Overleaf refuses to store (more than 2000 tracked
+  changes in a document, or more than 3 MB of them) was reported as done.
+  document-updater announces the change before it stores it; the server now
+  waits until it is stored and otherwise reports the refusal, with the reason.
+- `write_file` with many scattered changes in a long document (from a few
+  hundred changed lines on) sent one replacement of the whole range, which as
+  a tracked change was a single suggestion of almost the whole document. Lines
+  that occur once on both sides now keep the changes apart.
+
 ## 1.8.0
 
 - `edit_file` and `write_file` take `track_changes`: the change is recorded as
