@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- New tool `create_diff_pdf`: a PDF that marks what changed between two
+  versions of a project, for reviewers and co-authors (latexdiff: added text
+  blue and underlined, deleted text red and struck out; styles `color` and
+  `changebar` too). Versions are numbers from `list_history` or label names,
+  the newer one is the current content by default. Changes in `\input` and
+  `\include` files are marked, deleted figures still appear. The result is
+  compiled like the project in a work folder of its own, so the normal PDF
+  stays as it is. If it does not compile, it is made again with safer markup.
+  Comes with a download link (`/mcp/download/…/changes.pdf`), and `save_as`
+  stores the PDF in the project. Counts as a compile for `COMPILE_LIMIT`.
+- The image now contains Perl and latexdiff 1.3.4 (about 40 MB more).
+
 ## 1.8.1
 
 - A tracked change that Overleaf refuses to store (more than 2000 tracked

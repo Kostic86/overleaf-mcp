@@ -15,6 +15,7 @@ import { registerReferenceTools } from './referenceTools.js'
 import { registerLintTools } from './lintTools.js'
 import { ZoteroStore } from './zotero.js'
 import { registerZoteroTools } from './zoteroTools.js'
+import { registerDiffPdfTools, diffStoreKey } from './diffPdfTools.js'
 import { RateLimiter } from './rateLimit.js'
 import { KeyStore } from './keys.js'
 import { keysRouter } from './keysPage.js'
@@ -85,6 +86,7 @@ function createServer(user, key) {
   registerMoreTools(server, scoped)
   registerReferenceTools(server, scoped)
   registerLintTools(server, scoped)
+  registerDiffPdfTools(server, scoped, config, compiles)
   if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }
@@ -194,7 +196,7 @@ async function pipe(upstream, res, contentType, filename) {
 
 app.get('/mcp/download/:projectId/:file', async (req, res) => {
   const { projectId, file } = req.params
-  const kind = { 'output.pdf': 'pdf', 'project.zip': 'zip' }[file]
+  const kind = { 'output.pdf': 'pdf', 'project.zip': 'zip', 'changes.pdf': 'diff' }[file]
   if (
     !kind ||
     !/^[0-9a-f]{24}$/.test(projectId) ||
@@ -210,6 +212,19 @@ app.get('/mcp/download/:projectId/:file', async (req, res) => {
     if (kind === 'zip') {
       const upstream = await overleaf.fetchProjectZip(projectId)
       return pipe(upstream, res, 'application/zip', `${safeName}.zip`)
+    }
+    if (kind === 'diff') {
+      // Made by create_diff_pdf; it is not made again here, as the link
+      // does not know which versions were compared
+      const last = await compiles.get(diffStoreKey(projectId))
+      if (!last?.pdfUrlPath) return res.status(404).send('No PDF with changes; create it first')
+      let upstream
+      try {
+        upstream = await userView.fetchOutput(last.pdfUrlPath)
+      } catch {
+        return res.status(410).send('The PDF with changes is no longer there; create it again')
+      }
+      return pipe(upstream, res, 'application/pdf', `${safeName}-changes.pdf`)
     }
     if (!(await compiles.get(projectId))?.pdfUrlPath) return res.status(404).send('No PDF; compile first')
     // Compiles again if the compile service no longer has the PDF

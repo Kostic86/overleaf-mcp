@@ -6,7 +6,7 @@ const WINDOW_MS = 60 * 1000
 const MAX_IDLE_ENTRIES = 1000
 
 // Tools with their own, stricter limit on top of the general one
-const COMPILING_TOOLS = new Set(['compile'])
+const COMPILING_TOOLS = new Set(['compile', 'create_diff_pdf'])
 
 export class RateLimiter {
   /** Calls per minute and key; 0 means no limit. */
