@@ -148,6 +148,8 @@ const TOOL_LABELS = {
   search_zotero: N('Zotero durchsucht'),
   compare_with_zotero: N('Mit Zotero abgeglichen'),
   lint_latex: N('LaTeX geprüft'),
+  check_submission: N('Vor der Einreichung geprüft'),
+  venue_profile: N('Konferenz-Profil gelesen'),
   list_templates: N('Vorlagen aufgelistet'),
   import_from_zotero: N('Aus Zotero übernommen'),
 }
@@ -161,7 +163,7 @@ export function argsText(args = {}) {
   const parts = []
   if (args.from && args.to) parts.push(`${args.from} → ${args.to}`)
   else if (args.from_version || args.to_version) parts.push(`v${args.from_version || '?'} → v${args.to_version || t('jetzt')}`)
-  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query', 'template', 'library', 'collection']) {
+  for (const key of ['path', 'file', 'root_file', 'name', 'pages', 'dois', 'keys', 'bib_file', 'query', 'template', 'library', 'collection', 'venue']) {
     if (args[key]) parts.push(args[key])
   }
   if (args.version && !args.from_version) parts.push(`v${args.version}`)

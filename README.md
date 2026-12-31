@@ -43,6 +43,8 @@ The pages follow the system's light or dark mode, with a button at the top.
 | "Is my bibliography complete?" | Finds citations without an entry, unused and duplicate entries, and fills in missing fields from the DOI. |
 | "Add the papers from my Zotero collection." | Each person connects their own Zotero. The server only reads from it. |
 | "What from my Zotero is still missing in this paper and would fit?" | Compares the project's bibliography with the whole library or one collection, also with thousands of works. |
+| "Is my paper ready for CHI?" | Checks length, template, anonymity, open to-dos, references and alt texts against the conference's rules in one pass. |
+| "Review my paper like a CSCW reviewer." | Conference profiles tell the assistant how the venue reviews and how papers there are usually written. |
 | "What changed since Monday? Put chapter 2 back." | Reads the version history, compares versions and restores single files. That can be undone too. |
 | "Start my thesis from the template." | Admins offer projects as templates; everybody can start from them. |
 | "Only read, don't change anything." | Keys can be read-only, limited to some projects, or expire. You see what your assistants did. |
@@ -95,6 +97,8 @@ see [Personal keys](#personal-keys).
 | `get_compile_log` | Raw LaTeX log of the last run, optionally filtered or only the end |
 | `lint_latex` | Find common LaTeX mistakes without compiling: broken references, missing files, unbalanced environments, obsolete commands, typography |
 | `word_count` | Count words like Overleaf's word count (texcount), including unsaved changes |
+| `check_submission` | Check before submitting, optionally against a conference profile: length, abstract, template and class options, anonymity, open items (`\todo`, placeholders, `??`), references and alt texts |
+| `venue_profile` | Conference profiles (CHI, CSCW, ICRS): dates, rules, review process and criteria, and how papers there are usually written, with sources |
 | `get_download_link` | A link, valid for an hour, to the project as ZIP or to the PDF |
 
 **Bibliography and Zotero**
@@ -564,6 +568,19 @@ Anyone who knows that URL has the key's access; treat it like a password.
 - **Upgrades:** the server uses internal interfaces of Overleaf. Check the
   status page after an upgrade and run the smoke test.
 
+## Conference profiles
+
+`check_submission` and `venue_profile` use one JSON file per conference in
+[`src/venues/`](src/venues/): format and class options, length, anonymity,
+accessibility, how papers are reviewed (`review`) and how they are usually
+written (`writing`, conventions rather than rules). Each profile names its
+sources and the date it was `checked`; fields that no official page confirms
+are listed under `unconfirmed`. Rules change every year: to add a
+conference or update one without waiting for a release, put a file with the
+same fields into a folder, mount it into the container and set `VENUES_DIR`
+to it. A file with the same `id` replaces the shipped profile. Corrections
+are welcome as pull requests.
+
 ## Configuration
 
 All settings go into `config/overleaf-mcp.env`; see
@@ -593,6 +610,7 @@ All settings go into `config/overleaf-mcp.env`; see
 | `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
 | `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
+| `VENUES_DIR` | – | Folder with more or newer [conference profiles](#conference-profiles) (JSON) |
 
 ## Development
 

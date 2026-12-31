@@ -1,0 +1,247 @@
+{
+  "id": "chi-2027-papers",
+  "name": "CHI 2027 Papers",
+  "series": "CHI",
+  "year": 2027,
+  "track": "Papers",
+  "checked": "2026-12-31",
+  "sources": [
+    {
+      "url": "https://chi2027.acm.org/authors/papers/",
+      "about": "Call for papers: dates, length, abstract, template, anonymity, accessibility, desk rejection"
+    },
+    {
+      "url": "https://chi2027.acm.org/papers-review-process/",
+      "about": "Review process, ACM criteria, recommendations, desk-rejection reasons, revise and resubmit"
+    },
+    {
+      "url": "https://chi2027.acm.org/chi-publication-formats/",
+      "about": "Template and class options"
+    },
+    {
+      "url": "https://chi2027.acm.org/chi-anonymization-policy/",
+      "about": "Anonymization policy"
+    },
+    {
+      "url": "https://chi2027.acm.org/guide-to-a-successful-submission/",
+      "about": "What reviewers look for, writing advice"
+    }
+  ],
+  "unconfirmed": [
+    "writing.structure"
+  ],
+  "dates": [
+    {
+      "what": "Paper submission, including videos and supplementary material (passed)",
+      "date": "2026-09-10",
+      "timezone": "AoE"
+    },
+    {
+      "what": "Resubmission after revise and resubmit (passed)",
+      "date": "2026-12-03",
+      "timezone": "AoE"
+    },
+    {
+      "what": "Final notification",
+      "date": "2026-12-17",
+      "timezone": "AoE"
+    },
+    {
+      "what": "TAPS submission of final source",
+      "date": "2027-01-14",
+      "timezone": "AoE"
+    },
+    {
+      "what": "Publication-ready version",
+      "date": "2027-02-18",
+      "timezone": "AoE"
+    },
+    {
+      "what": "Conference, Pittsburgh",
+      "date": "2027-05-10/2027-05-14",
+      "timezone": null
+    }
+  ],
+  "format": {
+    "documentclass": "acmart",
+    "options": [
+      "manuscript",
+      "review",
+      "anonymous"
+    ],
+    "columns": 1,
+    "template": "ACM Primary Article Template, ACM TAPS workflow",
+    "notes": [
+      "Single column for review; other templates or formats (also double column) are desk-rejected.",
+      "The anonymous option replaces the authors by ANONYMOUS AUTHOR(S); the paper must be anonymous whether or not it is used.",
+      "After conditional acceptance: publication-ready source through ACM TAPS."
+    ]
+  },
+  "length": {
+    "unit": "words",
+    "min": null,
+    "max": null,
+    "recommended": [
+      5000,
+      8000
+    ],
+    "hardMax": 12000,
+    "abstractMax": 150,
+    "excludes": [
+      "references",
+      "captions",
+      "appendices"
+    ],
+    "notes": [
+      "Average CHI paper: about 7,000-8,000 words without references, figure and table captions and appendices.",
+      "Under 5,000 words: short paper, same review, expectations scaled to length. Declaring a long paper as short is a desk-rejection reason.",
+      "Above 12,000 words (two standard deviations above average): desk rejection unless strongly justified.",
+      "Length incommensurate with the contribution is desk-rejected. The paper must stand alone; heavy reliance on appendices can lead to rejection."
+    ]
+  },
+  "anonymity": {
+    "required": true,
+    "mode": "double-blind",
+    "classOptions": [
+      "anonymous"
+    ],
+    "rules": [
+      "Remove author names and institutions from title and header (changing the colour is not enough).",
+      "No descriptions that reveal the authors: where studies took place, which board approved them, figures with the authors' faces.",
+      "Acknowledgments must not reveal authors or institution (grants, partner organisations).",
+      "No identifying information in the PDF metadata.",
+      "Cite own earlier work unanonymised but in the third person ('As described by Chetty et al. [10]', not 'our previous work [10]'). References marked 'anonymous' are grounds for desk rejection.",
+      "Supplementary material, videos and external links (datasets, code) must be anonymous too.",
+      "Revised versions: highlighted changes must not be attributed to an author.",
+      "Preprints are not discouraged but make anonymity harder."
+    ]
+  },
+  "accessibility": {
+    "altText": "recommended",
+    "notes": [
+      "Authors are expected to follow SIGCHI's Guide to an Accessible Submission; papers flagged as inaccessible are reassigned, possibly to less suited reviewers.",
+      "In acmart the text alternative of a figure is \\Description{...}.",
+      "Figures should be usable in black and white."
+    ]
+  },
+  "review": {
+    "process": "Four or more reviewers including an associate chair (AC); subcommittees with subcommittee chairs. Automated completeness checks and screening for desk rejects, then an Assisted Desk Reject phase where the AC decides whether the paper proceeds. Reviewers recommend A (accept with minor revisions), ARR, RR (revise and resubmit), RRX or X (reject). First round: minor revisions, major revisions or reject; revisions (with highlighted changes and a response letter) are reviewed by the same reviewers, then accept or reject.",
+    "criteria": [
+      {
+        "name": "Contribution",
+        "question": "What is the paper's contribution to HCI, stated so that all reviewers agree on it?"
+      },
+      {
+        "name": "Originality",
+        "question": "What new ideas or approaches are introduced? Is there a clear contribution to HCI?"
+      },
+      {
+        "name": "Correctness",
+        "question": "How clear are the processes and how rigorous is the research, by the subfield's standard of rigour? Do the claims match the evidence?"
+      },
+      {
+        "name": "Novelty",
+        "question": "Is prior work adequately reviewed, and is the work novel against the state of the art?"
+      },
+      {
+        "name": "Importance",
+        "question": "Why do the contribution and its benefit matter, and how much?"
+      },
+      {
+        "name": "Clarity of exposition",
+        "question": "Is the paper clear, well structured and understandable for an international audience?"
+      }
+    ],
+    "deskReject": [
+      "Incomplete, including any placeholder content or an abrupt end",
+      "Author names in the paper, or descriptions or acknowledgments revealing authors or institution; obvious de-anonymisation",
+      "Closely related concurrent submissions not declared; own closely related prior work not cited",
+      "Other template than specified (double column, extended abstract)",
+      "Clearly out of scope, or no context in HCI literature",
+      "Not a conference paper (thesis, patent, press article)",
+      "Excessively long without strong justification; wrong short-paper categorisation",
+      "Unfinished or sloppy: many typos, missing sections or references, formatting problems, large white spaces"
+    ],
+    "notes": [
+      "The rubric is method-agnostic and focuses on the alignment between claims and the evidence, argument or design work that supports them.",
+      "Reviewers give a clear list of required revisions; revisions must be doable in four weeks."
+    ]
+  },
+  "writing": {
+    "basis": "From the CHI guide to a successful submission and CHI author instructions; the share of each part is an estimate from typical CHI papers, not a rule.",
+    "structure": [
+      {
+        "part": "Introduction",
+        "share": "10-15%",
+        "purpose": "Problem, why it matters for HCI, research questions, a numbered list of contributions"
+      },
+      {
+        "part": "Related work",
+        "share": "10-20%",
+        "purpose": "Grouped by theme; ends each group with how this paper differs"
+      },
+      {
+        "part": "Method / Study / System",
+        "share": "20-30%",
+        "purpose": "Participants, recruitment, procedure, analysis (e.g. reflexive thematic analysis), ethics approval, positionality where relevant"
+      },
+      {
+        "part": "Findings / Results",
+        "share": "25-35%",
+        "purpose": "Themes or results with participant quotes (P1, P2) or statistics with effect sizes"
+      },
+      {
+        "part": "Discussion",
+        "share": "15-20%",
+        "purpose": "What the findings mean, design implications or recommendations, limitations and future work"
+      },
+      {
+        "part": "Conclusion",
+        "share": "short",
+        "purpose": "One paragraph restating the contribution"
+      }
+    ],
+    "contributionTypes": [
+      "empirical study",
+      "artifact or system",
+      "methodological",
+      "theoretical",
+      "dataset",
+      "survey",
+      "opinion or argument"
+    ],
+    "style": [
+      "State the contribution and its significance to HCI in the abstract and the introduction; it is what reviewers weigh most.",
+      "Say who benefits and why a researcher or practitioner should read the paper.",
+      "Explain why, not only what: motivate hypotheses or research questions from literature, justify design choices and methods.",
+      "Integrate citations into the argument and say how this work overcomes limits of prior work; no lists of summaries.",
+      "Quantitative and technical work: enough detail to reproduce; share code and data where possible (anonymous repository during review).",
+      "Qualitative work: theoretical basis, site and participant selection, how themes were constructed, positionality, ethics.",
+      "Reflect on who is included and excluded and limit claims accordingly; inclusive language.",
+      "Captions explain what a figure shows and why it matters; figure and caption should almost stand alone.",
+      "Clear English for an international audience: short sentences, no idioms, define terms."
+    ],
+    "pitfalls": [
+      "Contribution unclear or only implied",
+      "Studies without theoretical grounding",
+      "Claims not supported by evidence",
+      "Design choices not justified",
+      "Thin engagement with prior work",
+      "Revisions that would need more than four weeks"
+    ],
+    "sources": [
+      {
+        "url": "https://chi2027.acm.org/guide-to-a-successful-submission/",
+        "about": "Contribution, benefit, quality, originality, transparency, writing"
+      }
+    ]
+  },
+  "checks": {
+    "aiStatement": false,
+    "avoidCommands": []
+  },
+  "notes": [
+    "The 2027 deadlines have passed; use this profile for reviewing and as a starting point for CHI 2028.",
+    "CHI 2027 pilots AI tools for reviewer matching, completeness checks and desk-reject screening; decisions stay with the chairs."
+  ]
+}

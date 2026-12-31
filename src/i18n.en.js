@@ -370,6 +370,8 @@ export const EN = {
   "Zotero kennt diesen Schlüssel nicht.": "Zotero does not know this key.",
   "Zotero ist gerade nicht erreichbar. Versuch es später noch einmal.": "Zotero cannot be reached right now. Try again later.",
   "LaTeX geprüft": "Checked the LaTeX",
+  "Vor der Einreichung geprüft": "Checked before submitting",
+  "Konferenz-Profil gelesen": "Read a conference profile",
   "Admin-Rechte gegeben": "Granted admin rights",
   "Admin-Rechte entzogen": "Removed admin rights",
   "MCP-Schlüssel widerrufen": "Revoked an MCP key",

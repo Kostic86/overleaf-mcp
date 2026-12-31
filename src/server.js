@@ -13,6 +13,7 @@ import { CompileStore } from './compileStore.js'
 import { registerMoreTools } from './moreTools.js'
 import { registerReferenceTools } from './referenceTools.js'
 import { registerLintTools } from './lintTools.js'
+import { registerSubmissionTools } from './submissionTools.js'
 import { ZoteroStore } from './zotero.js'
 import { registerZoteroTools } from './zoteroTools.js'
 import { RateLimiter } from './rateLimit.js'
@@ -85,6 +86,7 @@ function createServer(user, key) {
   registerMoreTools(server, scoped)
   registerReferenceTools(server, scoped)
   registerLintTools(server, scoped)
+  registerSubmissionTools(server, scoped)
   if (zotero) registerZoteroTools(server, scoped, { store: zotero, config, userId: user._id })
   return server
 }
