@@ -115,3 +115,22 @@ test('textOp agrees with random multi-line edits of all sizes', () => {
     assert.equal(applyTextOp(a, textOp(a, b)), b)
   }
 })
+
+test('many scattered line changes in a long text stay separate changes', () => {
+  const line = (i, w) => `Zeile ${String(i).padStart(5, '0')} ${w} ipsum dolor sit amet, consectetur adipiscing elit.`
+  for (const [lines, every] of [[28000, 31], [2000, 2], [7000, 7]]) {
+    const a = Array.from({ length: lines }, (_, i) => line(i, 'lorem')).join('\n') + '\n\n\n'
+    const b = Array.from({ length: lines }, (_, i) => line(i, i % every === 1 ? 'LOREM' : 'lorem')).join('\n') + '\n\n\n'
+    const op = textOp(a, b)
+    assert.equal(applyTextOp(a, op), b)
+    // Before: one delete and one insert of almost the whole text, a single suggestion
+    assert.ok(op.length >= Math.floor(lines / every), `${lines}/${every}: ${op.length} components`)
+    assert.ok(op.every(c => (c.i ?? c.d).length < 200), `${lines}/${every}: a component spans several lines`)
+  }
+})
+
+test('lines that repeat or move are still handled', () => {
+  const a = ['x', 'same', 'same', 'a', 'b', 'c', 'same', 'y'].join('\n').repeat(400)
+  const b = ['x', 'same', 'b', 'a', 'same', 'c', 'z', 'y'].join('\n').repeat(400)
+  assert.equal(applyTextOp(a, textOp(a, b)), b)
+})

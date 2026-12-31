@@ -42,6 +42,70 @@ function push(op, component) {
 }
 
 /**
+ * Line parts in the form diffLines gives them ({ value, added, removed }),
+ * lined up on the lines that occur exactly once in a and once in b and
+ * keep their order (patience diff). Everything between two such lines is
+ * one removed and one added part. Null if no line can be lined up.
+ * Time: n log n in the number of lines.
+ */
+function alignByUniqueLines(a, b) {
+  const linesA = a.split(/(?<=\n)/)
+  const linesB = b.split(/(?<=\n)/)
+  const seen = new Map()
+  linesA.forEach((line, i) => {
+    const s = seen.get(line) ?? { a: 0, b: 0 }
+    s.a++
+    s.at = i
+    seen.set(line, s)
+  })
+  const pairs = [] // [index in a, index in b], ordered by b
+  for (const line of linesB) {
+    const s = seen.get(line)
+    if (s) s.b++
+  }
+  linesB.forEach((line, j) => {
+    const s = seen.get(line)
+    if (s?.a === 1 && s.b === 1) pairs.push([s.at, j])
+  })
+  // Longest run of pairs that is increasing in a as well
+  const tails = []
+  const before = []
+  for (let k = 0; k < pairs.length; k++) {
+    let lo = 0
+    let hi = tails.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (pairs[tails[mid]][0] < pairs[k][0]) lo = mid + 1
+      else hi = mid
+    }
+    before[k] = lo > 0 ? tails[lo - 1] : -1
+    tails[lo] = k
+  }
+  if (!tails.length) return null
+  const anchors = []
+  for (let k = tails[tails.length - 1]; k !== -1; k = before[k]) anchors.push(pairs[k])
+  anchors.reverse()
+
+  const parts = []
+  let i = 0
+  let j = 0
+  const gap = (toA, toB) => {
+    const removed = linesA.slice(i, toA).join('')
+    const added = linesB.slice(j, toB).join('')
+    if (removed) parts.push({ value: removed, removed: true })
+    if (added) parts.push({ value: added, added: true })
+  }
+  for (const [x, y] of anchors) {
+    gap(x, y)
+    parts.push({ value: linesA[x] })
+    i = x + 1
+    j = y + 1
+  }
+  gap(linesA.length, linesB.length)
+  return parts
+}
+
+/**
  * Add the components that turn oldPart, found at pos in the text as the
  * previous components left it, into newPart, using diffs until deadline
  * (a performance.now() time). byLines: whether a large
@@ -72,7 +136,15 @@ function change(op, pos, oldPart, newPart, deadline, byLines = true) {
       return
     }
   } else if (byLines && (a.includes('\n') || b.includes('\n'))) {
-    const parts = diffLines(a, b, { maxEditLength: MAX_LINE_EDIT_LENGTH, timeout })
+    let parts = diffLines(a, b, { maxEditLength: MAX_LINE_EDIT_LENGTH, timeout })
+    if (!parts) {
+      // Too many changed lines for the diff: line up the lines that occur
+      // once on both sides instead, so that scattered changes stay apart
+      // (as tracked changes, one replacement of everything would be one
+      // suggestion of the whole document). Fast, so it gets its own budget.
+      parts = alignByUniqueLines(a, b)
+      deadline = Math.max(deadline, performance.now() + DIFF_TIME_BUDGET_MS)
+    }
     if (parts && parts.length > 1) {
       // Each run of removed and added lines is a change of its own
       let removed = ''

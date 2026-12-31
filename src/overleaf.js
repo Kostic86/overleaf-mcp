@@ -20,6 +20,13 @@ import { applyTextOp, docHash, textOp } from './textops.js'
 
 export class OverleafError extends Error {}
 
+function rejected(message) {
+  const hint = /ranges are too large|too many comments or tracked changes/.test(message)
+    ? ' A document holds at most 2000 tracked changes (and 3 MB of them): accept or reject some, or make the change in smaller steps.'
+    : ''
+  return new OverleafError(`Overleaf rejected the change: ${message}. Nothing was changed.${hint}`)
+}
+
 /** The edit never reached document-updater; nothing was changed. */
 class EditNotProcessedError extends Error {}
 
@@ -910,7 +917,11 @@ export class Overleaf {
       }
       if (data.doc_id !== docId) return
       if (data.op?.meta?.source === source) {
-        settle('applied')
+        // document-updater announces the op before it stores it. Storing
+        // fails when the document's tracked changes grow too large (over
+        // 2000, or 3 MB): then an error follows and nothing is kept. Only
+        // tracked changes add to them, so only those are checked.
+        settle(trackChanges ? 'announced' : 'applied')
       } else if (data.error && !errorMessage) {
         // Maybe ours, maybe someone else's: look again shortly
         errorMessage = data.error
@@ -929,7 +940,20 @@ export class Overleaf {
         await redis.lRem(queueKey, 1, update).catch(() => {})
         throw new EditNotProcessedError(`Redis: ${err.message}`)
       }
-      if ((await outcome) === 'applied') return
+      const result = await outcome
+      if (result === 'applied') return
+      if (result === 'announced') {
+        const until = performance.now() + (this.config.editConfirmMs ?? EDIT_CONFIRM_MS)
+        while (performance.now() < until) {
+          const failed = errorMessage
+          if (await this._opWasApplied(projectId, docId, version, source)) return
+          if (failed) throw rejected(failed)
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        throw new OverleafError(
+          'Overleaf took the change but did not confirm it in time. Read the file to check whether it arrived.'
+        )
+      }
 
       // Not confirmed in time. Still waiting in the queue means document-updater
       // does not read it: take it back, nothing has changed.
@@ -940,7 +964,7 @@ export class Overleaf {
       }
       // Taken from the queue: look for it among the document's recent ops
       if (await this._opWasApplied(projectId, docId, version, source)) return
-      if (errorMessage) throw new OverleafError(`Overleaf rejected the change: ${errorMessage}. Nothing was changed.`)
+      if (errorMessage) throw rejected(errorMessage)
       throw new OverleafError(
         'Overleaf took the change but did not confirm it in time. Read the file to check whether it arrived.'
       )

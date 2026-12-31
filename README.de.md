@@ -611,7 +611,11 @@ hat Zugriff auf alle Projekte des Kontos. Behandle sie wie ein Passwort.
   als Vorschlag ein, den man im Review-Panel annimmt oder ablehnt. Ohne die
   Option folgen alle Werkzeuge, die Text ändern, dem Modus, den das Konto im
   Projekt eingestellt hat (Bearbeiten oder Überprüfen). Lässt sich eine
-  Änderung nicht nachverfolgen, wird nichts geändert.
+  Änderung nicht nachverfolgen, wird nichts geändert. Overleaf hält höchstens
+  2000 Vorschläge je Dokument; eine Änderung darüber hinaus wird mit diesem
+  Grund abgelehnt. Eine Kopie des Projekts (auch mit `copy_project`) enthält
+  den Text, als wären alle Vorschläge angenommen, ohne Markierungen und
+  Kommentare.
 - **Kommentare** am Text bietet der Server nicht an, sondern den Projekt-Chat:
   Ein Assistent kann dort Anmerkungen mit Datei und Zeile hinterlassen, statt
   selbst zu ändern.

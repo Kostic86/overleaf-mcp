@@ -14,7 +14,7 @@ const docId = new ObjectId().toString()
  * updates on PendingProjectUpdates:{project}, project ids on
  * pending-updates-list, results published on editor-events.
  */
-function fakeOverleaf({ text, version = 10, docUpdater = 'current', reject = null, type } = {}) {
+function fakeOverleaf({ text, version = 10, docUpdater = 'current', reject = null, rejectWhenStoring = null, type } = {}) {
   const lists = new Map()
   const subscribers = new Set()
   const doc = { text, version, ops: [] }
@@ -50,6 +50,12 @@ function fakeOverleaf({ text, version = 10, docUpdater = 'current', reject = nul
         continue
       }
       const op = transform(update.op, update.v)
+      if (rejectWhenStoring) {
+        // Like document-updater: the op is announced, then storing it fails
+        publish('editor-events', { project_id: id, doc_id: update.doc, op: { ...update, op }, message: 'otUpdateApplied' })
+        setTimeout(() => publish('editor-events', { project_id: id, doc_id: update.doc, error: rejectWhenStoring }), 20)
+        continue
+      }
       doc.text = applyTextOp(doc.text, op)
       const applied = { ...update, op, v: doc.version }
       doc.ops.push(applied)
@@ -235,4 +241,28 @@ test('two tracked changes in the same second get different ids', async () => {
   }
   const [a, b] = redis.pushed.filter(([key]) => key.startsWith('Pending')).map(([, raw]) => JSON.parse(raw).meta.tc)
   assert.notEqual(a, b, 'accepting one change would accept the other as well')
+})
+
+test('a tracked change that is announced but not stored is an error', async () => {
+  const { view, doc } = fakeOverleaf({ text: 'one', rejectWhenStoring: 'ranges are too large' })
+  await assert.rejects(
+    view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), 'two', null, { trackChanges: true }),
+    err => err instanceof OverleafError && /rejected the change: ranges are too large.*at most 2000 tracked changes/.test(err.message)
+  )
+  assert.equal(doc.text, 'one')
+  assert.deepEqual(view.setCalls, [])
+})
+
+test('a stored tracked change is confirmed', async () => {
+  const { view, doc } = fakeOverleaf({ text: 'one' })
+  assert.equal(await view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), 'two', null, { trackChanges: true }), 'ot')
+  assert.equal(doc.text, 'two')
+})
+
+test('the limit of tracked changes is explained', async () => {
+  const { view } = fakeOverleaf({ text: 'one', rejectWhenStoring: 'too many comments or tracked changes' })
+  await assert.rejects(
+    view.changeDocText(projectId, docId, await view.getDoc(projectId, docId), 'two', null, { trackChanges: true }),
+    /tracked changes\. Nothing was changed\. A document holds at most 2000/
+  )
 })
