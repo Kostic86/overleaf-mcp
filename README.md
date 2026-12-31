@@ -45,6 +45,7 @@ The pages follow the system's light or dark mode, with a button at the top.
 | "What from my Zotero is still missing in this paper and would fit?" | Compares the project's bibliography with the whole library or one collection, also with thousands of works. |
 | "What changed since Monday? Put chapter 2 back." | Reads the version history, compares versions and restores single files. That can be undone too. |
 | "Start my thesis from the template." | Admins offer projects as templates; everybody can start from them. |
+| "Send David the paper as a Word file. Here is his version back, carry over his changes as suggestions." | Exports the project as `.docx` and reads the returned file with Word's tracked changes and comments (needs [pandoc](#word-files)). |
 | "Only read, don't change anything." | Keys can be read-only, limited to some projects, or expire. You see what your assistants did. |
 
 Checks, Zotero and templates also work in the browser without any AI, see
@@ -52,7 +53,7 @@ Checks, Zotero and templates also work in the browser without any AI, see
 
 ## Tools
 
-37 tools in five groups. A key only reaches projects its user can access;
+40 tools in six groups. A key only reaches projects its user can access;
 projects the user may only read stay read-only. Keys can be limited further,
 see [Personal keys](#personal-keys).
 
@@ -107,6 +108,14 @@ see [Personal keys](#personal-keys).
 | `list_zotero_libraries`, `search_zotero` | Look into the user's Zotero library and groups (see [Zotero](#zotero)) |
 | `compare_with_zotero` | Compare a project's `.bib` files with Zotero (library or collection): what is already there, what is missing, what is not in Zotero |
 | `import_from_zotero` | Add works or a whole collection from Zotero to the `.bib` file |
+
+**Word files** (need [pandoc](#word-files))
+
+| Tool | Purpose |
+| --- | --- |
+| `export_docx` | The project as a Word file for co-authors without LaTeX: a download link, plus the LaTeX that could not be carried over |
+| `read_docx` | A `.docx` in the project as text, with Word's tracked changes and comments marked, to carry a co-author's edits over |
+| `import_docx` | Turn a `.docx` into LaTeX: `.tex`, images and, for Zotero or Mendeley citations, a `.bib` |
 
 **History and chat**
 
@@ -549,6 +558,29 @@ Anyone who knows that URL has the key's access; treat it like a password.
   would go beyond that is refused with that reason. Copying a project (also
   with `copy_project`) takes over the text as if all suggestions were
   accepted, without marks or comments.
+- **Word files** <a id="word-files"></a>: `export_docx`, `read_docx` and
+  `import_docx` convert with [pandoc](https://pandoc.org), which runs as its
+  own small container (`pandoc/minimal`, amd64 and arm64, about 180 MB), so the
+  image of this server stays as it is for everybody who does not need Word.
+  Uncomment the `pandoc` service in `config/docker-compose.override.yml` (see
+  [`deploy/docker-compose.override.yml`](deploy/docker-compose.override.yml)),
+  set `PANDOC_URL=http://pandoc:3030` and run `bin/up -d`. pandoc's server
+  mode reads no files and opens no connections; the server sends it what a
+  conversion needs. The export keeps text, headings, lists, tables, footnotes,
+  equations (as Word equations), figures (PDF figures as pictures of their
+  first page), cross-references and citations (formatted from the `.bib`, by
+  default in Chicago author-date, or with a `.csl` from the project); the layout
+  of the document class does not come along, and an abstract given before
+  `\begin{document}` (acmart) is moved into the text. A journal's Word template can
+  give the styles (`reference_doc`). Equation numbers are not carried over.
+  Word's tracked changes and comments come back through `read_docx`; an
+  assistant can then make each change a suggestion with `edit_file`.
+  Overleaf refuses `.docx` files on the interface this server writes through,
+  so a Word file sent with `create_upload_link` is kept by the server for 7
+  days (MongoDB collection `mcpWordFiles`) instead of in the project; one
+  uploaded in the editor is in the project. `import_docx` writes a complete
+  document with pandoc's preamble, which needs packages such as `xcolor`
+  that the small TeX Live of the standard Overleaf image lacks (`tlmgr install`).
 - **Comments** on the text are not offered. Instead there is the project chat,
   where an assistant can leave notes with file and line instead of changing
   things.
@@ -592,6 +624,8 @@ All settings go into `config/overleaf-mcp.env`; see
 | `SELF_CHECK` | `true` | Self-check after start and every 6 hours |
 | `UI_LANGUAGE` | `auto` | Language of the web pages: `auto` (browser), `de` or `en` |
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
+| `PANDOC_URL` | – | pandoc server for [Word files](#word-files), e.g. `http://pandoc:3030` |
+| `PANDOC_TIMEOUT` | `120` | Seconds a Word conversion may take |
 | `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
 
 ## Development

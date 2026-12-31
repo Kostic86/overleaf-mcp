@@ -83,6 +83,15 @@ export function makeDownloadLink(config, projectId, kind, userId) {
   return `${config.publicUrl}/mcp/download/${projectId}/${file}?user=${userId}&expires=${expires}&sig=${sig}`
 }
 
+/** A signed link to /mcp/download/<project>/<file> with more query parameters, all part of kind. */
+export function makeSignedLink(config, projectId, kind, userId, file, params = {}) {
+  if (!config.publicUrl) return null
+  const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS
+  const sig = sign(config.token, projectId, kind, expires, userId)
+  const q = new URLSearchParams({ ...params, user: String(userId), expires: String(expires), sig })
+  return `${config.publicUrl}/mcp/download/${projectId}/${file}?${q}`
+}
+
 export function verifyDownloadLink(config, projectId, kind, { user, expires, sig }) {
   if (!/^[0-9a-f]{24}$/.test(String(user))) return false
   if (!/^\d+$/.test(String(expires)) || Number(expires) < Date.now() / 1000) {
@@ -428,7 +437,8 @@ export function registerTools(server, overleaf, config, compiles, templates) {
         'Get a link, valid for 15 minutes, that writes one binary file (image, PDF figure) into the project. ' +
         'Use this instead of upload_file when you have the file on disk or in a code sandbox: send the raw bytes with ' +
         '`curl -fsS --upload-file <local file> "<link>"`. Creates or replaces the file at path; missing folders are created. ' +
-        'The link can be reused until it expires, always for the same path.',
+        'The link can be reused until it expires, always for the same path. ' +
+        'A Word file (.docx) is not put into the project (Overleaf refuses them there) but kept for read_docx and import_docx for 7 days.',
       inputSchema: { project: projectArg, path: pathArg },
       annotations: { destructiveHint: true },
     },

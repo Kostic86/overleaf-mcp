@@ -150,6 +150,9 @@ const TOOL_LABELS = {
   lint_latex: N('LaTeX geprüft'),
   list_templates: N('Vorlagen aufgelistet'),
   import_from_zotero: N('Aus Zotero übernommen'),
+  export_docx: N('Als Word-Datei exportiert'),
+  import_docx: N('Word-Datei übernommen'),
+  read_docx: N('Word-Datei gelesen'),
 }
 
 export function toolLabel(tool) {
