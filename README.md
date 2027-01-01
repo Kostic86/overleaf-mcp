@@ -283,6 +283,9 @@ into the instructions for claude.ai, ChatGPT and Claude Code. The install
 script adds a menu item "AI & Tools" to Overleaf that leads to the tools and
 from there to the keys. To name it differently, change the text in
 `OVERLEAF_HEADER_EXTRAS` in `config/variables.env` and run `bin/up -d`.
+Visitors who are not logged in land on the Overleaf login when they click
+it; with `GUEST_URL` they go to another page instead, e.g. one that explains
+the server.
 
 - A key acts as the user who made it, with that user's rights.
 - A key can be limited when it is created:
@@ -661,6 +664,7 @@ All settings go into `config/overleaf-mcp.env`; see
 | `DISPLAY_TIMEZONE` | `Europe/Berlin` | Time zone on the web pages |
 | `PANDOC_URL` | – | pandoc server for [Word files](#word-files), e.g. `http://pandoc:3030` |
 | `PANDOC_TIMEOUT` | `120` | Seconds a Word conversion may take |
+| `GUEST_URL` | – | Where the menu entry takes visitors who are not logged in (default: Overleaf login) |
 | `SOURCE_URL` | this repository | Where the pages link to the source code (AGPL) |
 | `VENUES_DIR` | – | Folder with more or newer [conference profiles](#conference-profiles) (JSON) |
 

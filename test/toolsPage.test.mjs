@@ -51,3 +51,19 @@ test('the header offers only the areas that are turned on', () => {
   assert.deepEqual(tabs({ webTools: false }, {}), [])
   assert.deepEqual(tabs({ adminPage: false, userKeys: false }, { isAdmin: true }), [])
 })
+
+test('visitors who are not logged in go to GUEST_URL from the menu entry only', async () => {
+  const { requireOverleafUser } = await import('../src/keysPage.js')
+  const run = async (guest, path, method = 'GET') => {
+    let target = null
+    let passed = false
+    const res = { redirect: (code, url) => { target = url }, status: () => ({ send: () => { target = 401 } }) }
+    await requireOverleafUser({}, null, '/mcp/tools', guest)({ method, path, headers: {} }, res, () => { passed = true })
+    assert.equal(passed, false)
+    return target
+  }
+  assert.equal(await run('https://info.example.org/', '/'), 'https://info.example.org/')
+  assert.equal(await run('https://info.example.org/', '/bib'), '/login?redir=%2Fmcp%2Ftools')
+  assert.equal(await run('https://info.example.org/', '/', 'POST'), 401)
+  assert.equal(await run(null, '/'), '/login?redir=%2Fmcp%2Ftools')
+})

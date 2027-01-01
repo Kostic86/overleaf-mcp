@@ -181,7 +181,7 @@ const toneOf = results => (results.every(r => ['added', 'completed', 'already in
 export function toolsRouter({ config, overleaf, zotero, templates, limiter }) {
   const router = express.Router()
   router.use(express.urlencoded({ extended: false, limit: '30kb', parameterLimit: 500 }))
-  router.use(requireOverleafUser(config, overleaf, BASE))
+  router.use(requireOverleafUser(config, overleaf, BASE, config.guestUrl))
 
   const pages = PAGES.filter(p => p.key !== 'zotero' || zotero)
 

@@ -12,6 +12,20 @@ import { sourceUrl } from './source.js'
 import { languageSetting } from './i18n.js'
 import { notifySettings } from './notify.js'
 
+function guestUrl(value) {
+  if (!value) return null
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('GUEST_URL must be a URL, e.g. https://example.org/about-ai')
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('GUEST_URL must start with https:// or http://')
+  }
+  return url.href
+}
+
 function trimSlash(url) {
   return url.replace(/\/+$/, '')
 }
@@ -64,6 +78,9 @@ export function loadConfig() {
     // Repository the pages link to as the source code (AGPL). Point it at
     // your own repository if you run a changed version.
     sourceUrl: sourceUrl(process.env.SOURCE_URL),
+    // Where visitors who are not logged in go when they click the menu entry
+    // (/mcp/tools), e.g. a page that explains the server. Empty: Overleaf login.
+    guestUrl: guestUrl(process.env.GUEST_URL),
     // Language of the web pages: auto (each browser's language, German or
     // English, English otherwise), de or en
     uiLanguage: languageSetting(process.env.UI_LANGUAGE),
