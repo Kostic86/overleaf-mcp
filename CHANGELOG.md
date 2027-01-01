@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Tracked changes of the review panel: `list_tracked_changes` shows them with
+  file, line, text, author and time; `accept_tracked_changes` and
+  `reject_tracked_changes` decide on them. Rejecting works as in Overleaf's
+  editor, so the marks disappear with the text. Owners and editors only. A
+  list that is out of date changes nothing.
 - New setting `GUEST_URL`: visitors who are not logged in and click the menu
   entry "AI & Tools" go to this page (e.g. one that explains the server)
   instead of the Overleaf login. Links deeper into `/mcp/tools` still lead to

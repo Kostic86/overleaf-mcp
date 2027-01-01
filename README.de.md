@@ -143,6 +143,8 @@ siehe [Persönliche Schlüssel](#persönliche-schlüssel-für-alle-nutzer).
 | `list_comments` | Kommentare der Review-Leiste mit Datei, Zeile, kommentiertem Text und Antworten |
 | `add_comment` | Einen Kommentar an eine Textstelle hängen, ohne den Text zu ändern |
 | `reply_to_comment`, `resolve_comment` | Einen Kommentar beantworten; als erledigt markieren oder wieder öffnen |
+| `list_tracked_changes` | Offene Vorschläge (Track Changes) mit Datei, Zeile, Text, Autor und Zeit |
+| `accept_tracked_changes`, `reject_tracked_changes` | Vorschläge annehmen oder ablehnen, einzeln oder mehrere auf einmal (Besitzer und Bearbeiter) |
 | `start_review` | Review-Modus: das Paper wie ein Gutachter lesen, auf Wunsch für eine Konferenz (ihre Kriterien und wie ihre Paper geschrieben sind), und Kommentare hinterlassen statt den Text zu ändern |
 
 </details>
