@@ -781,6 +781,34 @@ export class Overleaf {
   }
 
   /** Users by id (as string) with name and email, for showing authors. */
+  /** Accept tracked changes: the text stays as it is, the marks go. */
+  async acceptChanges(projectId, docId, changeIds) {
+    this.assertKeyMayChange(projectId)
+    const res = await fetch(`${this.config.docUpdaterUrl}/project/${projectId}/doc/${docId}/change/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ change_ids: changeIds }),
+    })
+    await checkResponse(res, 'Accepting the changes')
+    return this.publishEditorEvent(projectId, 'accept-changes', docId, changeIds)
+  }
+
+  /** Reject tracked changes with the operation of rejectOp, for doc as read. */
+  async rejectChanges(projectId, docId, doc, op) {
+    this.assertKeyMayChange(projectId)
+    if (!(doc.type == null || doc.type === 'sharejs-text-ot') || !Number.isInteger(doc.version)) {
+      throw new OverleafError('Changes of this document cannot be rejected from here. Nothing was changed.')
+    }
+    const newText = applyTextOp(doc.lines.join('\n'), op)
+    try {
+      await this.submitTextOp(projectId, docId, doc.version, op, docHash(newText))
+    } catch (err) {
+      // Never write the whole text instead: the marks would stay behind
+      if (!(err instanceof EditNotProcessedError)) throw err
+      throw new OverleafError(`The changes could not be rejected (${err.message}). Nothing was changed.`)
+    }
+  }
+
   async getUsersById(ids) {
     const objectIds = [...new Set(ids.filter(Boolean).map(String))]
       .filter(id => ObjectId.isValid(id))

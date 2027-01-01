@@ -15,6 +15,7 @@ import { registerReferenceTools } from './referenceTools.js'
 import { registerLintTools } from './lintTools.js'
 import { registerSubmissionTools } from './submissionTools.js'
 import { registerCommentTools } from './commentTools.js'
+import { registerChangeTools } from './changeTools.js'
 import { registerReviewTools } from './reviewTools.js'
 import { getVenue } from './venues.js'
 import { registerDocxTools, docxKind, docxOptions } from './docxTools.js'
@@ -98,6 +99,7 @@ function createServer(user, key) {
   registerLintTools(server, scoped)
   registerSubmissionTools(server, scoped)
   registerCommentTools(server, scoped)
+  registerChangeTools(server, scoped)
   registerReviewTools(server, scoped, { getVenue })
   registerDiffPdfTools(server, scoped, config, compiles)
   registerDocxTools(server, scoped, { config, pandoc, wordFiles })
