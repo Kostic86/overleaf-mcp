@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New setting `GUEST_URL`: visitors who are not logged in and click the menu
+  entry "AI & Tools" go to this page (e.g. one that explains the server)
+  instead of the Overleaf login. Links deeper into `/mcp/tools` still lead to
+  the login.
+
 ## 1.9.0
 
 - New tool `check_submission`: checks a paper before submitting it, in one

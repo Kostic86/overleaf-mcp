@@ -301,6 +301,9 @@ claude.ai und Claude Code ein. Das Installationsskript fügt in Overleaf
 den Menüpunkt „AI & Tools“ ein, der zu den Werkzeugen und von dort zu den
 Schlüsseln führt. Für einen anderen Namen den Text in `OVERLEAF_HEADER_EXTRAS`
 in `config/variables.env` ändern und `bin/up -d` ausführen.
+Wer nicht angemeldet ist, landet beim Klick darauf auf der Overleaf-Anmeldung;
+mit `GUEST_URL` stattdessen auf einer anderen Seite, etwa einer, die den
+Server erklärt.
 
 - Ein Schlüssel arbeitet mit den Rechten der Person, die ihn erstellt hat:
   eigene Projekte und mit ihr geteilte, schreibgeschützte bleiben

@@ -64,12 +64,17 @@ export function formTokenValid(config, userId, given) {
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
-/** Middleware: every route needs a logged-in Overleaf user, in req.overleafUser. */
-export function requireOverleafUser(config, overleaf, backTo) {
+/**
+ * Middleware: every route needs a logged-in Overleaf user, in req.overleafUser.
+ * guestUrl: where visitors who are not logged in go when they open the start
+ * page of the area (the menu entry), instead of the Overleaf login.
+ */
+export function requireOverleafUser(config, overleaf, backTo, guestUrl = null) {
   return async (req, res, next) => {
     try {
       const user = await overleafUserFromSession(req, config, overleaf)
       if (!user) {
+        if (req.method === 'GET' && guestUrl && req.path === '/') return res.redirect(302, guestUrl)
         if (req.method === 'GET') return res.redirect(302, `/login?redir=${encodeURIComponent(backTo)}`)
         return res.status(401).send('Not logged in to Overleaf')
       }
